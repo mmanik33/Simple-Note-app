@@ -1,0 +1,6 @@
+{
+  "name": "Simple Notes",
+  "description": "একটি সিম্পল এবং আধুনিক নোট-টেকিং অ্যাপ যেখানে ইউজাররা সহজে নোট সেভ, এডিট, ডিলিট এবং পিন করতে পারবেন",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
