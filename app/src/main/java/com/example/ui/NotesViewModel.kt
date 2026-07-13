@@ -147,12 +147,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         if (rawText.isBlank()) return
         viewModelScope.launch {
             _aiLoading.value = true
-            _aiStatus.value = "AI তালিকা গোছাচ্ছে..."
+            _aiStatus.value = "AI is formatting list..."
             try {
                 val cleanedText = GeminiService.convertMessyListToCleanList(rawText)
                 onComplete(cleanedText)
             } catch (e: Exception) {
-                onComplete("লিস্ট গোছাতে ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।")
+                onComplete("Failed to format list. Please try again.")
             } finally {
                 _aiLoading.value = false
                 _aiStatus.value = ""
@@ -163,12 +163,12 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun transcribeAudioWithAI(audioBytes: ByteArray, mimeType: String, onComplete: (String) -> Unit) {
         viewModelScope.launch {
             _aiLoading.value = true
-            _aiStatus.value = "ভয়েস নোট ট্রান্সক্রাইব করা হচ্ছে..."
+            _aiStatus.value = "Transcribing voice note..."
             try {
                 val transcription = GeminiService.transcribeAudio(audioBytes, mimeType)
                 onComplete(transcription)
             } catch (e: Exception) {
-                onComplete("ট্রান্সক্রিপশনে সমস্যা হয়েছে।")
+                onComplete("Transcription failed.")
             } finally {
                 _aiLoading.value = false
                 _aiStatus.value = ""
@@ -180,16 +180,16 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _aiLoading.value = true
             _aiStatus.value = when (mode) {
-                "extract" -> "রসিদ/মেনু থেকে তথ্য নেয়া হচ্ছে..."
-                "translate" -> "ছবি অনুবাদ করা হচ্ছে..."
-                "summary" -> "সংক্ষিপ্তসার তৈরি হচ্ছে..."
-                else -> "ছবি বিশ্লেষণ করা হচ্ছে..."
+                "extract" -> "Extracting info from receipt/menu..."
+                "translate" -> "Translating image..."
+                "summary" -> "Generating summary..."
+                else -> "Analyzing image..."
             }
             try {
                 val result = GeminiService.analyzeImage(bitmap, mode)
                 onComplete(result)
             } catch (e: Exception) {
-                onComplete("ছবি বিশ্লেষণে ব্যর্থ হয়েছে।")
+                onComplete("Failed to analyze image.")
             } finally {
                 _aiLoading.value = false
                 _aiStatus.value = ""

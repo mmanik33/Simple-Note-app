@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 
 object GeminiService {
     private const val TAG = "GeminiService"
-    private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent"
+    private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(60, TimeUnit.SECONDS)
@@ -43,10 +43,10 @@ object GeminiService {
         }
 
         val prompt = """
-            You are a helpful Bengali assistant. The user wrote a messy, disorganized list of items:
+            You are a helpful assistant. The user wrote a messy, disorganized list of items:
             "$rawText"
             
-            Please convert this into a clean, well-formatted, checkable markdown-like bullet point list in Bengali language.
+            Please convert this into a clean, well-formatted, checkable markdown-like bullet point list in English.
             Use '• ' as bullets.
             Return ONLY the clean list items. Do NOT include any conversation intro, outro, headers or pleasantries.
         """.trimIndent()
@@ -64,7 +64,7 @@ object GeminiService {
         }
 
         val base64Audio = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
-        val prompt = "Please transcribe this Bengali audio feed/recording into written text. Do not write any conversational preamble, intro or explanation. Just return the transcription."
+        val prompt = "Please transcribe this audio feed/recording into written English text. Do not write any conversational preamble, intro or explanation. Just return the transcription."
 
         try {
             val requestJson = JSONObject().apply {
@@ -118,10 +118,10 @@ object GeminiService {
         }
 
         val prompt = when (mode) {
-            "extract" -> "Analyze this image (e.g. receipt, menu, table, chart). Extract all important data, items, prices, names, dates, or numbers in a structured, neat layout in Bengali."
-            "translate" -> "Translate all text in this image into Bengali. Keep the translated text clear and easy to read."
-            "summary" -> "Summarize the key information and data shown in this image clearly in Bengali."
-            else -> "Analyze this image and explain what is shown or write a summary in Bengali."
+            "extract" -> "Analyze this image (e.g. receipt, menu, table, chart). Extract all important data, items, prices, names, dates, or numbers in a structured, neat layout in English."
+            "translate" -> "Translate all text in this image into English. Keep the translated text clear and easy to read."
+            "summary" -> "Summarize the key information and data shown in this image clearly in English."
+            else -> "Analyze this image and explain what is shown or write a summary in English."
         }
 
         // Convert bitmap to Base64 JPEG

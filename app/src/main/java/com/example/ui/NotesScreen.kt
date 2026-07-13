@@ -233,11 +233,11 @@ fun NotesScreen(
                     id = UUID.randomUUID().toString(),
                     type = "image",
                     uriOrPath = file.absolutePath,
-                    caption = "ক্যামেরা ছবি"
+                    caption = "Camera photo"
                 )
                 noteAttachmentsList = noteAttachmentsList + newAttachment
             } catch (e: Exception) {
-                Toast.makeText(context, "ছবি সেভ করতে সমস্যা হয়েছে", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Failed to save photo", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -255,11 +255,11 @@ fun NotesScreen(
                     id = UUID.randomUUID().toString(),
                     type = "image",
                     uriOrPath = file.absolutePath,
-                    caption = "গ্যালারি ছবি"
+                    caption = "Gallery photo"
                 )
                 noteAttachmentsList = noteAttachmentsList + newAttachment
             } catch (e: Exception) {
-                Toast.makeText(context, "ছবি যুক্ত করতে সমস্যা হয়েছে", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Failed to add photo", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -270,7 +270,7 @@ fun NotesScreen(
                 id = UUID.randomUUID().toString(),
                 type = "video",
                 uriOrPath = uri.toString(),
-                caption = "ভিডিও ক্লিপ"
+                caption = "Video clip"
             )
             noteAttachmentsList = noteAttachmentsList + newAttachment
         }
@@ -283,7 +283,7 @@ fun NotesScreen(
         val recordAudioGranted = permissions[Manifest.permission.RECORD_AUDIO] ?: false
         val cameraGranted = permissions[Manifest.permission.CAMERA] ?: false
         if (!recordAudioGranted && !cameraGranted) {
-            Toast.makeText(context, "ক্যামেরা এবং অডিও রেকর্ডিং এর অনুমতি প্রয়োজন", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Camera and audio recording permission required", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -325,7 +325,7 @@ fun NotesScreen(
             isRecordingAudio = true
         } catch (e: Exception) {
             e.printStackTrace()
-            Toast.makeText(context, "রেকর্ডিং শুরু করতে ব্যর্থ হয়েছে", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Failed to start recording", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -344,7 +344,7 @@ fun NotesScreen(
                     id = UUID.randomUUID().toString(),
                     type = "audio",
                     uriOrPath = file.absolutePath,
-                    caption = "রেকর্ড করা ভয়েস"
+                    caption = "Recorded voice"
                 )
                 noteAttachmentsList = noteAttachmentsList + newAttachment
             }
@@ -369,7 +369,7 @@ fun NotesScreen(
             }
             playingAttachmentId = attachment.id
         } catch (e: Exception) {
-            Toast.makeText(context, "অডিও প্লে করতে সমস্যা হয়েছে", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Failed to play audio", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -510,14 +510,14 @@ fun NotesScreen(
 
                                 Column {
                                     Text(
-                                        text = "সহজ নোট",
+                                        text = "Simple Notes",
                                         fontSize = 24.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isDarkTheme) Color.White else Color(0xFF1C1B1F),
                                         modifier = Modifier.testTag("notes_title_text")
                                     )
                                     Text(
-                                        text = "আপনার প্রতিদিনের খাতা",
+                                        text = "Your daily notebook",
                                         fontSize = 12.sp,
                                         color = (if (isDarkTheme) Color.LightGray else Color(0xFF49454F)).copy(alpha = 0.8f)
                                     )
@@ -531,13 +531,13 @@ fun NotesScreen(
                                     .clip(CircleShape)
                                     .background(if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f))
                                     .clickable {
-                                        Toast.makeText(context, "সহজ নোট এ স্বাগতম!", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Welcome to Simple Notes!", Toast.LENGTH_SHORT).show()
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.EditNote,
-                                    contentDescription = "নোট বুক",
+                                    contentDescription = "Notebook",
                                     tint = if (isDarkTheme) Color.LightGray else Color(0xFF49454F),
                                     modifier = Modifier.size(24.dp)
                                 )
@@ -556,7 +556,7 @@ fun NotesScreen(
                                 FilterChip(
                                     selected = selectedFolder == null,
                                     onClick = { viewModel.selectFolder(null) },
-                                    label = { Text("সব নোট") },
+                                    label = { Text("All Notes") },
                                     leadingIcon = { Icon(Icons.Default.Notes, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -578,7 +578,7 @@ fun NotesScreen(
                                                 onClick = { showMenu = true },
                                                 modifier = Modifier.size(16.dp)
                                             ) {
-                                                Icon(Icons.Default.MoreVert, contentDescription = "মেনু", modifier = Modifier.size(12.dp))
+                                                Icon(Icons.Default.MoreVert, contentDescription = "Menu", modifier = Modifier.size(12.dp))
                                             }
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
@@ -592,7 +592,7 @@ fun NotesScreen(
                                         onDismissRequest = { showMenu = false }
                                     ) {
                                         DropdownMenuItem(
-                                            text = { Text("মুছে ফেলুন") },
+                                            text = { Text("Delete") },
                                             leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                                             onClick = {
                                                 viewModel.deleteFolder(folder)
@@ -607,7 +607,7 @@ fun NotesScreen(
                                 InputChip(
                                     selected = false,
                                     onClick = { showCreateFolderDialog = true },
-                                    label = { Text("+ ফোল্ডার") },
+                                    label = { Text("+ Folder") },
                                     trailingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp)) }
                                 )
                             }
@@ -627,7 +627,7 @@ fun NotesScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
-                            contentDescription = "নতুন নোট যোগ করুন",
+                            contentDescription = "Add new note",
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -659,7 +659,7 @@ fun NotesScreen(
                                 BottomNavItem(
                                     selected = selectedTab == 0,
                                     onClick = { selectedTab = 0 },
-                                    label = "সকল নোট",
+                                    label = "All Notes",
                                     icon = Icons.Default.Menu,
                                     isDarkTheme = isDarkTheme
                                 )
@@ -667,7 +667,7 @@ fun NotesScreen(
                                 BottomNavItem(
                                     selected = selectedTab == 1,
                                     onClick = { selectedTab = 1 },
-                                    label = "পিনড নোট",
+                                    label = "Pinned Notes",
                                     icon = Icons.Default.PushPin,
                                     isDarkTheme = isDarkTheme
                                 )
@@ -690,11 +690,11 @@ fun NotesScreen(
                             .fillMaxWidth()
                             .padding(vertical = 12.dp)
                             .testTag("search_bar_input"),
-                        placeholder = { Text("নোট খুঁজুন...") },
+                        placeholder = { Text("Search notes...") },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Search,
-                                contentDescription = "খুঁজুন",
+                                contentDescription = "Search",
                                 tint = if (isDarkTheme) Color.LightGray else Color(0xFF49454F)
                             )
                         },
@@ -703,7 +703,7 @@ fun NotesScreen(
                                 IconButton(onClick = { viewModel.updateSearchQuery("") }) {
                                     Icon(
                                         imageVector = Icons.Default.Clear,
-                                        contentDescription = "পরিষ্কার করুন",
+                                        contentDescription = "Clear",
                                         tint = if (isDarkTheme) Color.LightGray else Color(0xFF49454F)
                                     )
                                 }
@@ -762,14 +762,14 @@ fun NotesScreen(
                                         }
                                     }
                                     Text(
-                                        text = if (searchQuery.isNotEmpty()) "কোনো মিল পাওয়া যায়নি" else "কোনো নোট নেই!",
+                                        text = if (searchQuery.isNotEmpty()) "No matches found" else "No notes here!",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isDarkTheme) Color.White else Color(0xFF1C1B1F)
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
-                                        text = if (searchQuery.isNotEmpty()) "অন্য কোনো শব্দ দিয়ে চেষ্টা করুন" else "নতুন নোট লিখতে নিচের + বাটনে চাপ দিন",
+                                        text = if (searchQuery.isNotEmpty()) "Try another search term" else "Tap the + button below to write a new note",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = (if (isDarkTheme) Color.LightGray else Color(0xFF49454F)).copy(alpha = 0.8f),
                                         modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -820,12 +820,12 @@ fun NotesScreen(
         if (showCreateFolderDialog) {
             AlertDialog(
                 onDismissRequest = { showCreateFolderDialog = false },
-                title = { Text("নতুন ফোল্ডার তৈরি করুন") },
+                title = { Text("Create new folder") },
                 text = {
                     OutlinedTextField(
                         value = newFolderNameInput,
                         onValueChange = { newFolderNameInput = it },
-                        placeholder = { Text("ফোল্ডারের নাম...") },
+                        placeholder = { Text("Folder name...") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -840,12 +840,12 @@ fun NotesScreen(
                             }
                         }
                     ) {
-                        Text("তৈরি করুন")
+                        Text("Create")
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showCreateFolderDialog = false }) {
-                        Text("বাতিল")
+                        Text("Cancel")
                     }
                 }
             )
@@ -906,13 +906,13 @@ fun NotesScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ArrowBack,
-                                    contentDescription = "পিছনে যান",
+                                    contentDescription = "Go back",
                                     tint = if (isDarkTheme) Color.LightGray else Color(0xFF49454F)
                                 )
                             }
 
                             Text(
-                                text = if (currentEditId == null) "নতুন নোট" else "সম্পাদনা করুন",
+                                text = if (currentEditId == null) "New Note" else "Edit Note",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isDarkTheme) Color.White else Color(0xFF1C1B1F)
@@ -930,7 +930,7 @@ fun NotesScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (notePinnedInput) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                                        contentDescription = "পিন করুন",
+                                        contentDescription = "Pin",
                                         tint = if (notePinnedInput) MaterialTheme.colorScheme.primary else (if (isDarkTheme) Color.LightGray else Color(0xFF49454F))
                                     )
                                 }
@@ -956,7 +956,7 @@ fun NotesScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.testTag("save_note_button")
                                 ) {
-                                    Text("সেভ")
+                                    Text("Save")
                                 }
                             }
                         }
@@ -970,7 +970,7 @@ fun NotesScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "ফোল্ডার:",
+                                text = "Folder:",
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,
                                 color = if (isDarkTheme) Color.LightGray else Color(0xFF49454F)
@@ -982,7 +982,7 @@ fun NotesScreen(
                             Box {
                                 AssistChip(
                                     onClick = { showFolderSelectMenu = true },
-                                    label = { Text(currentFolderObj?.name ?: "কোনো ফোল্ডার নেই") },
+                                    label = { Text(currentFolderObj?.name ?: "No folder") },
                                     leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                     trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) }
                                 )
@@ -992,7 +992,7 @@ fun NotesScreen(
                                     onDismissRequest = { showFolderSelectMenu = false }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("কোনো ফোল্ডার নেই") },
+                                        text = { Text("No folder") },
                                         onClick = {
                                             noteFolderIdInput = null
                                             showFolderSelectMenu = false
@@ -1047,7 +1047,7 @@ fun NotesScreen(
                                         noteContentInput = convertTextToChecklist(noteContentInput)
                                     }
                                 },
-                                label = { Text(if (noteIsListInput) "চেকলিস্ট সক্রিয়" else "চেকলিস্ট অন করুন") },
+                                label = { Text(if (noteIsListInput) "Checklist active" else "Turn on checklist") },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (noteIsListInput) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
@@ -1081,17 +1081,17 @@ fun NotesScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    IconButton(onClick = { noteContentInput += "**বোল্ড**" }) {
-                                        Icon(Icons.Default.FormatBold, contentDescription = "বোল্ড")
+                                    IconButton(onClick = { noteContentInput += "**Bold**" }) {
+                                        Icon(Icons.Default.FormatBold, contentDescription = "Bold")
                                     }
-                                    IconButton(onClick = { noteContentInput += "*ইটালিক*" }) {
-                                        Icon(Icons.Default.FormatItalic, contentDescription = "ইটালিক")
+                                    IconButton(onClick = { noteContentInput += "*Italic*" }) {
+                                        Icon(Icons.Default.FormatItalic, contentDescription = "Italic")
                                     }
-                                    IconButton(onClick = { noteContentInput += "<u>আন্ডারলাইন</u>" }) {
-                                        Icon(Icons.Default.FormatUnderlined, contentDescription = "আন্ডারলাইন")
+                                    IconButton(onClick = { noteContentInput += "<u>Underline</u>" }) {
+                                        Icon(Icons.Default.FormatUnderlined, contentDescription = "Underline")
                                     }
                                     IconButton(onClick = { noteContentInput += "\n• " }) {
-                                        Icon(Icons.Default.FormatListBulleted, contentDescription = "বুলেট পয়েন্ট")
+                                        Icon(Icons.Default.FormatListBulleted, contentDescription = "Bullet point")
                                     }
                                 }
 
@@ -1112,7 +1112,7 @@ fun NotesScreen(
                                 ) {
                                     Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("AI তালিকা গোছান", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("AI Format List", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1143,7 +1143,7 @@ fun NotesScreen(
                                     onValueChange = { noteTitleInput = it },
                                     placeholder = {
                                         Text(
-                                            "শিরোনাম...",
+                                            "Title...",
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                             color = (if (isDarkTheme) Color.LightGray else Color.Gray).copy(alpha = 0.7f)
                                         )
@@ -1174,7 +1174,7 @@ fun NotesScreen(
                                     onValueChange = { noteContentInput = it },
                                     placeholder = {
                                         Text(
-                                            "এখানে আপনার নোট লিখুন...",
+                                            "Write your note here...",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = (if (isDarkTheme) Color.LightGray else Color.Gray).copy(alpha = 0.7f)
                                         )
@@ -1197,7 +1197,7 @@ fun NotesScreen(
                                 // --- Attachments Previews Inside Editor ---
                                 if (noteAttachmentsList.isNotEmpty()) {
                                     Text(
-                                        text = "যুক্ত ফাইলসমূহ:",
+                                        text = "Attached files:",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
                                         color = if (isDarkTheme) Color.LightGray else Color.DarkGray,
@@ -1240,27 +1240,27 @@ fun NotesScreen(
                                                                             .clip(RoundedCornerShape(8.dp))
                                                                             .clickable {
                                                                                 Toast
-                                                                                    .makeText(context, "ছবি খোলা হচ্ছে...", Toast.LENGTH_SHORT)
+                                                                                    .makeText(context, "Opening photo...", Toast.LENGTH_SHORT)
                                                                                     .show()
                                                                             }
                                                                     )
                                                                 }
                                                                 Spacer(modifier = Modifier.width(8.dp))
                                                                 Column {
-                                                                    Text("ছবি ফাইল", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                                    Text("Photo file", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                                     // Image vision shortcut action buttons
                                                                     Row(
                                                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                                         modifier = Modifier.padding(top = 4.dp)
                                                                     ) {
                                                                         Text(
-                                                                            text = "AI বিশ্লেষণ:",
+                                                                            text = "AI Analysis:",
                                                                             fontSize = 10.sp,
                                                                             fontWeight = FontWeight.Bold,
                                                                             color = MaterialTheme.colorScheme.primary
                                                                         )
                                                                         Text(
-                                                                            text = "তথ্য নিন",
+                                                                            text = "Extract Info",
                                                                             fontSize = 10.sp,
                                                                             fontWeight = FontWeight.Bold,
                                                                             color = Color.Blue,
@@ -1269,14 +1269,14 @@ fun NotesScreen(
                                                                                     val bitmap = BitmapFactory.decodeFile(attachment.uriOrPath)
                                                                                     if (bitmap != null) {
                                                                                         viewModel.analyzeImageWithAI(bitmap, "extract") { res ->
-                                                                                            noteContentInput += "\n\n--- AI রসিদ/মেনু তথ্য ---\n$res"
+                                                                                            noteContentInput += "\n\n--- AI Receipt/Menu Info ---\n$res"
                                                                                         }
                                                                                     }
                                                                                 }
                                                                                 .padding(horizontal = 4.dp)
                                                                         )
                                                                         Text(
-                                                                            text = "অনুবাদ",
+                                                                            text = "Translate",
                                                                             fontSize = 10.sp,
                                                                             fontWeight = FontWeight.Bold,
                                                                             color = Color.Blue,
@@ -1285,14 +1285,14 @@ fun NotesScreen(
                                                                                     val bitmap = BitmapFactory.decodeFile(attachment.uriOrPath)
                                                                                     if (bitmap != null) {
                                                                                         viewModel.analyzeImageWithAI(bitmap, "translate") { res ->
-                                                                                            noteContentInput += "\n\n--- AI ছবি অনুবাদ ---\n$res"
+                                                                                            noteContentInput += "\n\n--- AI Image Translation ---\n$res"
                                                                                         }
                                                                                     }
                                                                                 }
                                                                                 .padding(horizontal = 4.dp)
                                                                         )
                                                                         Text(
-                                                                            text = "সংক্ষিপ্তসার",
+                                                                            text = "Summary",
                                                                             fontSize = 10.sp,
                                                                             fontWeight = FontWeight.Bold,
                                                                             color = Color.Blue,
@@ -1301,7 +1301,7 @@ fun NotesScreen(
                                                                                     val bitmap = BitmapFactory.decodeFile(attachment.uriOrPath)
                                                                                     if (bitmap != null) {
                                                                                         viewModel.analyzeImageWithAI(bitmap, "summary") { res ->
-                                                                                            noteContentInput += "\n\n--- AI ছবি সংক্ষিপ্তসার ---\n$res"
+                                                                                            noteContentInput += "\n\n--- AI Image Summary ---\n$res"
                                                                                         }
                                                                                     }
                                                                                 }
@@ -1330,10 +1330,10 @@ fun NotesScreen(
                                                                 }
                                                                 Spacer(modifier = Modifier.width(8.dp))
                                                                 Column {
-                                                                    Text("ভয়েস রেকর্ড", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                                    Text("Voice record", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                                     // Audio transcription option
                                                                     Text(
-                                                                        text = "🎙️ AI ট্রান্সক্রাইব করুন",
+                                                                        text = "🎙️ AI Transcribe",
                                                                         fontSize = 10.sp,
                                                                         fontWeight = FontWeight.Bold,
                                                                         color = Color(0xFF00796B),
@@ -1342,10 +1342,10 @@ fun NotesScreen(
                                                                                 try {
                                                                                     val fileBytes = File(attachment.uriOrPath).readBytes()
                                                                                     viewModel.transcribeAudioWithAI(fileBytes, "audio/3gpp") { trans ->
-                                                                                        noteContentInput += "\n\n--- অডিও ট্রান্সক্রিপশন ---\n$trans"
+                                                                                        noteContentInput += "\n\n--- Audio Transcription ---\n$trans"
                                                                                     }
                                                                                 } catch (e: Exception) {
-                                                                                    Toast.makeText(context, "ফাইল পড়তে সমস্যা হয়েছে", Toast.LENGTH_SHORT).show()
+                                                                                    Toast.makeText(context, "Failed to read file", Toast.LENGTH_SHORT).show()
                                                                                 }
                                                                             }
                                                                             .padding(top = 4.dp)
@@ -1361,9 +1361,9 @@ fun NotesScreen(
                                                                 )
                                                                 Spacer(modifier = Modifier.width(8.dp))
                                                                 Column {
-                                                                    Text("ভিডিও ক্লিপ", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                                    Text("Video clip", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                                                     Text(
-                                                                        text = "ভিডিও প্লে করুন",
+                                                                        text = "Play video",
                                                                         fontSize = 10.sp,
                                                                         color = Color.Blue,
                                                                         modifier = Modifier.clickable {
@@ -1374,7 +1374,7 @@ fun NotesScreen(
                                                                                 }
                                                                                 context.startActivity(intent)
                                                                             } catch (e: Exception) {
-                                                                                Toast.makeText(context, "ভিডিও প্লে করার মতো অ্যাপ পাওয়া যায়নি", Toast.LENGTH_SHORT).show()
+                                                                                Toast.makeText(context, "No app found to play video", Toast.LENGTH_SHORT).show()
                                                                             }
                                                                         }
                                                                     )
@@ -1388,7 +1388,7 @@ fun NotesScreen(
                                                             noteAttachmentsList = noteAttachmentsList.filter { it.id != attachment.id }
                                                         }
                                                     ) {
-                                                        Icon(Icons.Default.Close, contentDescription = "মুছে ফেলুন", modifier = Modifier.size(18.dp))
+                                                        Icon(Icons.Default.Close, contentDescription = "Delete", modifier = Modifier.size(18.dp))
                                                     }
                                                 }
                                             }
@@ -1398,7 +1398,7 @@ fun NotesScreen(
 
                                 Spacer(modifier = Modifier.height(24.dp))
                                 Text(
-                                    text = "${noteContentInput.length} অক্ষর",
+                                    text = "${noteContentInput.length} chars",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = (if (isDarkTheme) Color.LightGray else Color.DarkGray).copy(alpha = 0.5f),
@@ -1437,7 +1437,7 @@ fun NotesScreen(
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(
-                                                text = "ভয়েস রেকর্ড হচ্ছে... (${audioTimerSeconds}s)",
+                                                text = "Recording voice... (${audioTimerSeconds}s)",
                                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 13.sp
@@ -1449,7 +1449,7 @@ fun NotesScreen(
                                             colors = ButtonDefaults.buttonColors(containerColor = Color.Red, contentColor = Color.White),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                         ) {
-                                            Text("বন্ধ করুন", fontSize = 12.sp)
+                                            Text("Stop", fontSize = 12.sp)
                                         }
                                     }
                                 }
@@ -1467,7 +1467,7 @@ fun NotesScreen(
                                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape)
                                         .size(44.dp)
                                 ) {
-                                    Icon(Icons.Default.PhotoCamera, contentDescription = "ক্যামেরা", tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Default.PhotoCamera, contentDescription = "Camera", tint = MaterialTheme.colorScheme.primary)
                                 }
 
                                 IconButton(
@@ -1476,7 +1476,7 @@ fun NotesScreen(
                                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape)
                                         .size(44.dp)
                                 ) {
-                                    Icon(Icons.Default.Photo, contentDescription = "গ্যালারি", tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Default.Photo, contentDescription = "Gallery", tint = MaterialTheme.colorScheme.primary)
                                 }
 
                                 IconButton(
@@ -1485,7 +1485,7 @@ fun NotesScreen(
                                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape)
                                         .size(44.dp)
                                 ) {
-                                    Icon(Icons.Default.Mic, contentDescription = "ভয়েস রেকর্ড", tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Default.Mic, contentDescription = "Voice record", tint = MaterialTheme.colorScheme.primary)
                                 }
 
                                 IconButton(
@@ -1494,7 +1494,7 @@ fun NotesScreen(
                                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape)
                                         .size(44.dp)
                                 ) {
-                                    Icon(Icons.Default.VideoCall, contentDescription = "ভিডিও", tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Default.VideoCall, contentDescription = "Video", tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -1635,7 +1635,7 @@ fun NoteCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (note.title.isNotBlank()) note.title else "শিরোনামহীন",
+                        text = if (note.title.isNotBlank()) note.title else "Untitled",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
@@ -1664,7 +1664,7 @@ fun NoteCard(
                     ) {
                         Icon(
                             imageVector = if (note.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                            contentDescription = if (note.isPinned) "পিন সরান" else "পিন করুন",
+                            contentDescription = if (note.isPinned) "Unpin" else "Pin",
                             tint = if (note.isPinned) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -1684,7 +1684,7 @@ fun NoteCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "মুছে ফেলুন",
+                            contentDescription = "Delete",
                             tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                             modifier = Modifier.size(18.dp)
                         )
@@ -1742,7 +1742,7 @@ fun NoteCard(
                     }
                     if (lines.size > 5) {
                         Text(
-                            text = "... আরও ${lines.size - 5}টি কাজ",
+                            text = "... ${lines.size - 5} more tasks",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
@@ -1752,7 +1752,7 @@ fun NoteCard(
                 }
             } else {
                 Text(
-                    text = parseMarkdown(if (note.content.isNotBlank()) note.content else "কোনো তথ্য লেখা হয়নি।"),
+                    text = parseMarkdown(if (note.content.isNotBlank()) note.content else "No data written."),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
@@ -1831,7 +1831,7 @@ fun NoteCard(
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "পিনড",
+                            text = "Pinned",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer

@@ -1,0 +1,1844 @@
+1:package com.example.ui
+2:
+3:import android.Manifest
+4:import android.content.Context
+5:import android.content.pm.PackageManager
+6:import android.graphics.Bitmap
+7:import android.graphics.BitmapFactory
+8:import android.media.MediaPlayer
+9:import android.media.MediaRecorder
+10:import android.net.Uri
+11:import android.widget.Toast
+12:import androidx.activity.compose.BackHandler
+13:import androidx.activity.compose.rememberLauncherForActivityResult
+14:import androidx.activity.result.contract.ActivityResultContracts
+15:import androidx.activity.result.launch
+16:import androidx.compose.animation.*
+17:import androidx.compose.foundation.*
+18:import androidx.compose.foundation.layout.*
+19:import androidx.compose.foundation.lazy.LazyRow
+20:import androidx.compose.foundation.lazy.grid.GridCells
+21:import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+22:import androidx.compose.foundation.lazy.grid.items
+23:import androidx.compose.foundation.lazy.items
+24:import androidx.compose.foundation.shape.CircleShape
+25:import androidx.compose.foundation.shape.RoundedCornerShape
+26:import androidx.compose.material.icons.Icons
+27:import androidx.compose.material.icons.filled.*
+28:import androidx.compose.material.icons.outlined.*
+29:import androidx.compose.material3.*
+30:import androidx.compose.runtime.*
+31:import androidx.compose.ui.Alignment
+32:import androidx.compose.ui.Modifier
+33:import androidx.compose.ui.draw.clip
+34:import androidx.compose.ui.graphics.Brush
+35:import androidx.compose.ui.graphics.Color
+36:import androidx.compose.ui.layout.ContentScale
+37:import androidx.compose.ui.platform.LocalContext
+38:import androidx.compose.ui.platform.testTag
+39:import androidx.compose.ui.text.font.FontStyle
+40:import androidx.compose.ui.text.font.FontWeight
+41:import androidx.compose.ui.text.style.TextDecoration
+42:import androidx.compose.ui.text.style.TextOverflow
+43:import androidx.compose.ui.unit.dp
+44:import androidx.compose.ui.unit.sp
+45:import androidx.core.content.ContextCompat
+46:import coil.compose.AsyncImage
+47:import com.example.data.Folder
+48:import com.example.data.Note
+49:import org.json.JSONArray
+50:import org.json.JSONObject
+51:import java.io.File
+52:import java.io.FileOutputStream
+53:import java.text.SimpleDateFormat
+54:import java.util.*
+55:
+56:// Pastel colors list for note backgrounds
+57:val NoteColors = listOf(
+58:    "#FFFFFF" to Color(0xFFFFFFFF), // Default White
+59:    "#FFF0F5" to Color(0xFFFFF5F7), // Soft Rose
+60:    "#E8F5E9" to Color(0xFFEAF9EB), // Soft Green
+61:    "#E3F2FD" to Color(0xFFEBF6FF), // Soft Blue
+62:    "#FFFDE7" to Color(0xFFFFFEE5), // Soft Yellow
+63:    "#FFF3E0" to Color(0xFFFFF7EA), // Soft Orange
+64:    "#F3E5F5" to Color(0xFFFAF0FC), // Soft Purple
+65:    "#FFEBEE" to Color(0xFFFFECEF)  // Soft Coral/Red
+66:)
+67:
+68:// Maps a hex code to the appropriate compose Color depending on Light/Dark theme for a Frosted Glass look
+69:fun getNoteColor(hex: String, isDarkTheme: Boolean): Color {
+70:    val color = NoteColors.find { it.first == hex }?.second ?: Color(0xFFFFFFFF)
+71:    return if (isDarkTheme) {
+72:        Color(
+73:            red = (color.red * 0.12f) + 0.04f,
+74:            green = (color.green * 0.12f) + 0.04f,
+75:            blue = (color.blue * 0.12f) + 0.04f,
+76:            alpha = 0.65f
+77:        )
+78:    } else {
+79:        color.copy(alpha = 0.45f)
+80:    }
+81:}
+82:
+83:// Format note creation timestamp
+84:fun formatNoteDate(timestamp: Long): String {
+85:    val date = Date(timestamp)
+86:    val sdf = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+87:    return sdf.format(date)
+88:}
+89:
+90:// Media Attachment representation
+91:data class MediaAttachment(
+92:    val id: String,
+93:    val type: String, // "image", "audio", "video"
+94:    val uriOrPath: String,
+95:    val caption: String = ""
+96:)
+97:
+98:fun parseMediaJson(jsonStr: String?): List<MediaAttachment> {
+99:    if (jsonStr.isNullOrBlank()) return emptyList()
+100:    val list = mutableListOf<MediaAttachment>()
+101:    try {
+102:        val array = JSONArray(jsonStr)
+103:        for (i in 0 until array.length()) {
+104:            val obj = array.getJSONObject(i)
+105:            list.add(
+106:                MediaAttachment(
+107:                    id = obj.optString("id", ""),
+108:                    type = obj.optString("type", ""),
+109:                    uriOrPath = obj.optString("uriOrPath", ""),
+110:                    caption = obj.optString("caption", "")
+111:                )
+112:            )
+113:        }
+114:    } catch (e: Exception) {
+115:        e.printStackTrace()
+116:    }
+117:    return list
+118:}
+119:
+120:fun serializeMediaList(list: List<MediaAttachment>): String {
+121:    val array = JSONArray()
+122:    for (item in list) {
+123:        val obj = JSONObject().apply {
+124:            put("id", item.id)
+125:            put("type", item.type)
+126:            put("uriOrPath", item.uriOrPath)
+127:            put("caption", item.caption)
+128:        }
+129:        array.put(obj)
+130:    }
+131:    return array.toString()
+132:}
+133:
+134:// Helper to convert plain text into checklist format
+135:fun convertTextToChecklist(text: String): String {
+136:    if (text.isBlank()) return "• [ ] "
+137:    return text.lines().map { line ->
+138:        val trimmed = line.trim()
+139:        if (trimmed.startsWith("• [ ] ") || trimmed.startsWith("• [x] ")) {
+140:            line
+141:        } else if (trimmed.startsWith("• ")) {
+142:            "• [ ] " + trimmed.substring(2)
+143:        } else if (trimmed.startsWith("[ ] ") || trimmed.startsWith("[x] ")) {
+144:            "• " + trimmed
+145:        } else {
+146:            "• [ ] " + trimmed
+147:        }
+148:    }.joinToString("\n")
+149:}
+150:
+151:// Helper to toggle a checklist line
+152:fun toggleLineChecked(content: String, lineIndex: Int): String {
+153:    val lines = content.lines().toMutableList()
+154:    if (lineIndex in lines.indices) {
+155:        val line = lines[lineIndex]
+156:        if (line.startsWith("• [ ] ")) {
+157:            lines[lineIndex] = "• [x] " + line.substring(6)
+158:        } else if (line.startsWith("• [x] ")) {
+159:            lines[lineIndex] = "• [ ] " + line.substring(6)
+160:        } else if (line.startsWith("[ ] ")) {
+161:            lines[lineIndex] = "[x] " + line.substring(4)
+162:        } else if (line.startsWith("[x] ")) {
+163:            lines[lineIndex] = "[ ] " + line.substring(4)
+164:        } else if (line.startsWith("• ")) {
+165:            lines[lineIndex] = "• [x] " + line.substring(2)
+166:        } else {
+167:            lines[lineIndex] = "• [x] " + line
+168:        }
+169:    }
+170:    return lines.joinToString("\n")
+171:}
+172:
+173:@OptIn(ExperimentalMaterial3Api::class)
+174:@Composable
+175:fun NotesScreen(
+176:    viewModel: NotesViewModel,
+177:    isDarkTheme: Boolean,
+178:    modifier: Modifier = Modifier
+179:) {
+180:    val context = LocalContext.current
+181:    val allNotes by viewModel.notesState.collectAsState()
+182:    val allFolders by viewModel.foldersState.collectAsState()
+183:    val selectedFolder by viewModel.selectedFolder.collectAsState()
+184:    val searchQuery by viewModel.searchQuery.collectAsState()
+185:    val aiLoading by viewModel.aiLoading.collectAsState()
+186:    val aiStatus by viewModel.aiStatus.collectAsState()
+187:
+188:    // Tab state: 0 = All Notes, 1 = Pinned Notes
+189:    var selectedTab by remember { mutableIntStateOf(0) }
+190:
+191:    // Folder Management State
+192:    var showCreateFolderDialog by remember { mutableStateOf(false) }
+193:    var newFolderNameInput by remember { mutableStateOf("") }
+194:
+195:    // Filtered Notes
+196:    val notes = remember(allNotes, selectedTab) {
+197:        if (selectedTab == 1) {
+198:            allNotes.filter { it.isPinned }
+199:        } else {
+200:            allNotes
+201:        }
+202:    }
+203:
+204:    // Editor States
+205:    var isEditorOpen by remember { mutableStateOf(false) }
+206:    var currentEditId by remember { mutableStateOf<Int?>(null) }
+207:    var noteTitleInput by remember { mutableStateOf("") }
+208:    var noteContentInput by remember { mutableStateOf("") }
+209:    var noteColorInput by remember { mutableStateOf("#FFFFFF") }
+210:    var notePinnedInput by remember { mutableStateOf(false) }
+211:    var noteFolderIdInput by remember { mutableStateOf<Int?>(null) }
+212:    var noteIsListInput by remember { mutableStateOf(false) }
+213:    var noteAttachmentsList by remember { mutableStateOf<List<MediaAttachment>>(emptyList()) }
+214:
+215:    // Audio Recorder and Player states inside Editor
+216:    var mediaRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
+217:    var isRecordingAudio by remember { mutableStateOf(false) }
+218:    var currentRecordFile by remember { mutableStateOf<File?>(null) }
+219:    var audioTimerSeconds by remember { mutableStateOf(0) }
+220:
+221:    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+222:    var playingAttachmentId by remember { mutableStateOf<String?>(null) }
+223:
+224:    // Image Picker & Camera Launchers
+225:    val takePictureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+226:        if (bitmap != null) {
+227:            val file = File(context.filesDir, "img_${System.currentTimeMillis()}.jpg")
+228:            try {
+229:                FileOutputStream(file).use { out ->
+230:                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+231:                }
+232:                val newAttachment = MediaAttachment(
+233:                    id = UUID.randomUUID().toString(),
+234:                    type = "image",
+235:                    uriOrPath = file.absolutePath,
+236:                    caption = "ক্যামেরা ছবি"
+237:                )
+238:                noteAttachmentsList = noteAttachmentsList + newAttachment
+239:            } catch (e: Exception) {
+240:                Toast.makeText(context, "ছবি সেভ করতে সমস্যা হয়েছে", Toast.LENGTH_SHORT).show()
+241:            }
+242:        }
+243:    }
+244:
+245:    val pickImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+246:        if (uri != null) {
+247:            try {
+248:                val inputStream = context.contentResolver.openInputStream(uri)
+249:                val bitmap = BitmapFactory.decodeStream(inputStream)
+250:                val file = File(context.filesDir, "img_${System.currentTimeMillis()}.jpg")
+251:                FileOutputStream(file).use { out ->
+252:                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+253:                }
+254:                val newAttachment = MediaAttachment(
+255:                    id = UUID.randomUUID().toString(),
+256:                    type = "image",
+257:                    uriOrPath = file.absolutePath,
+258:                    caption = "গ্যালারি ছবি"
+259:                )
+260:                noteAttachmentsList = noteAttachmentsList + newAttachment
+261:            } catch (e: Exception) {
+262:                Toast.makeText(context, "ছবি যুক্ত করতে সমস্যা হয়েছে", Toast.LENGTH_SHORT).show()
+263:            }
+264:        }
+265:    }
+266:
+267:    val pickVideoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+268:        if (uri != null) {
+269:            val newAttachment = MediaAttachment(
+270:                id = UUID.randomUUID().toString(),
+271:                type = "video",
+272:                uriOrPath = uri.toString(),
+273:                caption = "ভিডিও ক্লিপ"
+274:            )
+275:            noteAttachmentsList = noteAttachmentsList + newAttachment
+276:        }
+277:    }
+278:
+279:    // Permission check
+280:    val requestPermissionLauncher = rememberLauncherForActivityResult(
+281:        ActivityResultContracts.RequestMultiplePermissions()
+282:    ) { permissions ->
+283:        val recordAudioGranted = permissions[Manifest.permission.RECORD_AUDIO] ?: false
+284:        val cameraGranted = permissions[Manifest.permission.CAMERA] ?: false
+285:        if (!recordAudioGranted && !cameraGranted) {
+286:            Toast.makeText(context, "ক্যামেরা এবং অডিও রেকর্ডিং এর অনুমতি প্রয়োজন", Toast.LENGTH_LONG).show()
+287:        }
+288:    }
+289:
+290:    fun checkAndRequestPermissions() {
+291:        val audioPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+292:        val cameraPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+293:        if (audioPermission != PackageManager.PERMISSION_GRANTED || cameraPermission != PackageManager.PERMISSION_GRANTED) {
+294:            requestPermissionLauncher.launch(
+295:                arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+296:            )
+297:        }
+298:    }
+299:
+300:    // Audio Timer
+301:    LaunchedEffect(isRecordingAudio) {
+302:        if (isRecordingAudio) {
+303:            audioTimerSeconds = 0
+304:            while (isRecordingAudio) {
+305:                kotlinx.coroutines.delay(1000)
+306:                audioTimerSeconds++
+307:            }
+308:        }
+309:    }
+310:
+311:    // Audio Recorder start / stop
+312:    fun startAudioRecording() {
+313:        checkAndRequestPermissions()
+314:        try {
+315:            val file = File(context.filesDir, "audio_${System.currentTimeMillis()}.3gp")
+316:            currentRecordFile = file
+317:            mediaRecorder = MediaRecorder().apply {
+318:                setAudioSource(MediaRecorder.AudioSource.MIC)
+319:                setOutputFormat(MediaRecorder.OutputFormat.THREE_GPP)
+320:                setAudioEncoder(MediaRecorder.AudioEncoder.AMR_NB)
+321:                setOutputFile(file.absolutePath)
+322:                prepare()
+323:                start()
+324:            }
+325:            isRecordingAudio = true
+326:        } catch (e: Exception) {
+327:            e.printStackTrace()
+328:            Toast.makeText(context, "রেকর্ডিং শুরু করতে ব্যর্থ হয়েছে", Toast.LENGTH_SHORT).show()
+329:        }
+330:    }
+331:
+332:    fun stopAudioRecording() {
+333:        try {
+334:            mediaRecorder?.apply {
+335:                stop()
+336:                release()
+337:            }
+338:            mediaRecorder = null
+339:            isRecordingAudio = false
+340:
+341:            val file = currentRecordFile
+342:            if (file != null && file.exists()) {
+343:                val newAttachment = MediaAttachment(
+344:                    id = UUID.randomUUID().toString(),
+345:                    type = "audio",
+346:                    uriOrPath = file.absolutePath,
+347:                    caption = "রেকর্ড করা ভয়েস"
+348:                )
+349:                noteAttachmentsList = noteAttachmentsList + newAttachment
+350:            }
+351:        } catch (e: Exception) {
+352:            e.printStackTrace()
+353:            mediaRecorder = null
+354:            isRecordingAudio = false
+355:        }
+356:    }
+357:
+358:    // Audio play / stop
+359:    fun playAudioAttachment(attachment: MediaAttachment) {
+360:        try {
+361:            mediaPlayer?.release()
+362:            mediaPlayer = MediaPlayer().apply {
+363:                setDataSource(attachment.uriOrPath)
+364:                prepare()
+365:                start()
+366:                setOnCompletionListener {
+367:                    playingAttachmentId = null
+368:                }
+369:            }
+370:            playingAttachmentId = attachment.id
+371:        } catch (e: Exception) {
+372:            Toast.makeText(context, "অডিও প্লে করতে সমস্যা হয়েছে", Toast.LENGTH_SHORT).show()
+373:        }
+374:    }
+375:
+376:    fun stopAudioAttachment() {
+377:        mediaPlayer?.stop()
+378:        mediaPlayer?.release()
+379:        mediaPlayer = null
+380:        playingAttachmentId = null
+381:    }
+382:
+383:    // Editor Reset/Close Helpers
+384:    val closeEditor = {
+385:        stopAudioAttachment()
+386:        if (isRecordingAudio) {
+387:            stopAudioRecording()
+388:        }
+389:        isEditorOpen = false
+390:        currentEditId = null
+391:        noteTitleInput = ""
+392:        noteContentInput = ""
+393:        noteColorInput = "#FFFFFF"
+394:        notePinnedInput = false
+395:        noteFolderIdInput = null
+396:        noteIsListInput = false
+397:        noteAttachmentsList = emptyList()
+398:    }
+399:
+400:    val openEditorForNew = {
+401:        checkAndRequestPermissions()
+402:        currentEditId = null
+403:        noteTitleInput = ""
+404:        noteContentInput = ""
+405:        noteColorInput = "#FFFFFF"
+406:        notePinnedInput = false
+407:        noteFolderIdInput = selectedFolder?.id
+408:        noteIsListInput = false
+409:        noteAttachmentsList = emptyList()
+410:        isEditorOpen = true
+411:    }
+412:
+413:    val openEditorForExisting = { note: Note ->
+414:        checkAndRequestPermissions()
+415:        currentEditId = note.id
+416:        noteTitleInput = note.title
+417:        noteContentInput = note.content
+418:        noteColorInput = note.colorHex
+419:        notePinnedInput = note.isPinned
+420:        noteFolderIdInput = note.folderId
+421:        noteIsListInput = note.isList
+422:        noteAttachmentsList = parseMediaJson(note.mediaJson)
+423:        isEditorOpen = true
+424:    }
+425:
+426:    if (isEditorOpen) {
+427:        BackHandler {
+428:            closeEditor()
+429:        }
+430:    }
+431:
+432:    // Render Home Screen
+433:    Box(
+434:        modifier = modifier
+435:            .fillMaxSize()
+436:            .background(if (isDarkTheme) Color(0xFF0F0E13) else Color(0xFFFAF8FF))
+437:    ) {
+438:        // Decorative Frosted Glass blobs
+439:        Canvas(modifier = Modifier.fillMaxSize()) {
+440:            if (isDarkTheme) {
+441:                drawCircle(
+442:                    color = Color(0xFF3F51B5).copy(alpha = 0.15f),
+443:                    radius = size.width * 0.45f,
+444:                    center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 0.25f)
+445:                )
+446:                drawCircle(
+447:                    color = Color(0xFFE91E63).copy(alpha = 0.12f),
+448:                    radius = size.width * 0.4f,
+449:                    center = androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.65f)
+450:                )
+451:            } else {
+452:                drawCircle(
+453:                    color = Color(0xFFEADDFF).copy(alpha = 0.65f),
+454:                    radius = size.width * 0.55f,
+455:                    center = androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height * 0.2f)
+456:                )
+457:                drawCircle(
+458:                    color = Color(0xFFD3E4FF).copy(alpha = 0.65f),
+459:                    radius = size.width * 0.45f,
+460:                    center = androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.65f)
+461:                )
+462:            }
+463:        }
+464:
+465:        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+466:            val width = maxWidth
+467:            val columns = if (width < 600.dp) 1 else if (width < 900.dp) 2 else 3
+468:
+469:            Scaffold(
+470:                containerColor = Color.Transparent,
+471:                topBar = {
+472:                    Column(
+473:                        modifier = Modifier
+474:                            .fillMaxWidth()
+475:                            .statusBarsPadding()
+476:                    ) {
+477:                        // Title Header Row
+478:                        Row(
+479:                            modifier = Modifier
+480:                                .fillMaxWidth()
+481:                                .padding(horizontal = 20.dp, vertical = 16.dp),
+482:                            horizontalArrangement = Arrangement.SpaceBetween,
+483:                            verticalAlignment = Alignment.CenterVertically
+484:                        ) {
+485:                            Row(
+486:                                verticalAlignment = Alignment.CenterVertically,
+487:                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+488:                            ) {
+489:                                Box(
+490:                                    modifier = Modifier
+491:                                        .size(42.dp)
+492:                                        .clip(CircleShape)
+493:                                        .background(
+494:                                            Brush.linearGradient(
+495:                                                listOf(
+496:                                                    MaterialTheme.colorScheme.primaryContainer,
+497:                                                    MaterialTheme.colorScheme.secondaryContainer
+498:                                                )
+499:                                            )
+500:                                        ),
+501:                                    contentAlignment = Alignment.Center
+502:                                ) {
+503:                                    Text(
+504:                                        text = "স",
+505:                                        fontWeight = FontWeight.Bold,
+506:                                        fontSize = 18.sp,
+507:                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+508:                                    )
+509:                                }
+510:
+511:                                Column {
+512:                                    Text(
+513:                                        text = "সহজ নোট",
+514:                                        fontSize = 24.sp,
+515:                                        fontWeight = FontWeight.Bold,
+516:                                        color = if (isDarkTheme) Color.White else Color(0xFF1C1B1F),
+517:                                        modifier = Modifier.testTag("notes_title_text")
+518:                                    )
+519:                                    Text(
+520:                                        text = "আপনার প্রতিদিনের খাতা",
+521:                                        fontSize = 12.sp,
+522:                                        color = (if (isDarkTheme) Color.LightGray else Color(0xFF49454F)).copy(alpha = 0.8f)
+523:                                    )
+524:                                }
+525:                            }
+526:
+527:                            // Quick settings icon
+528:                            Box(
+529:                                modifier = Modifier
+530:                                    .size(40.dp)
+531:                                    .clip(CircleShape)
+532:                                    .background(if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f))
+533:                                    .clickable {
+534:                                        Toast.makeText(context, "সহজ নোট এ স্বাগতম!", Toast.LENGTH_SHORT).show()
+535:                                    },
+536:                                contentAlignment = Alignment.Center
+537:                            ) {
+538:                                Icon(
+539:                                    imageVector = Icons.Default.EditNote,
+540:                                    contentDescription = "নোট বুক",
+541:                                    tint = if (isDarkTheme) Color.LightGray else Color(0xFF49454F),
+542:                                    modifier = Modifier.size(24.dp)
+543:                                )
+544:                            }
+545:                        }
+546:
+547:                        // Folder Filter Chips
+548:                        LazyRow(
+549:                            modifier = Modifier
+550:                                .fillMaxWidth()
+551:                                .padding(horizontal = 20.dp, vertical = 4.dp),
+552:                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+553:                            verticalAlignment = Alignment.CenterVertically
+554:                        ) {
+555:                            item {
+556:                                FilterChip(
+557:                                    selected = selectedFolder == null,
+558:                                    onClick = { viewModel.selectFolder(null) },
+559:                                    label = { Text("সব নোট") },
+560:                                    leadingIcon = { Icon(Icons.Default.Notes, contentDescription = null, modifier = Modifier.size(16.dp)) },
+561:                                    colors = FilterChipDefaults.filterChipColors(
+562:                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+563:                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+564:                                    )
+565:                                )
+566:                            }
+567:
+568:                            items(allFolders) { folder ->
+569:                                var showMenu by remember { mutableStateOf(false) }
+570:                                Box {
+571:                                    FilterChip(
+572:                                        selected = selectedFolder?.id == folder.id,
+573:                                        onClick = { viewModel.selectFolder(folder) },
+574:                                        label = { Text(folder.name) },
+575:                                        leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
+576:                                        trailingIcon = {
+577:                                            IconButton(
+578:                                                onClick = { showMenu = true },
+579:                                                modifier = Modifier.size(16.dp)
+580:                                            ) {
+581:                                                Icon(Icons.Default.MoreVert, contentDescription = "মেনু", modifier = Modifier.size(12.dp))
+582:                                            }
+583:                                        },
+584:                                        colors = FilterChipDefaults.filterChipColors(
+585:                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+586:                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+587:                                        )
+588:                                    )
+589:
+590:                                    DropdownMenu(
+591:                                        expanded = showMenu,
+592:                                        onDismissRequest = { showMenu = false }
+593:                                    ) {
+594:                                        DropdownMenuItem(
+595:                                            text = { Text("মুছে ফেলুন") },
+596:                                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+597:                                            onClick = {
+598:                                                viewModel.deleteFolder(folder)
+599:                                                showMenu = false
+600:                                            }
+601:                                        )
+602:                                    }
+603:                                }
+604:                            }
+605:
+606:                            item {
+607:                                InputChip(
+608:                                    selected = false,
+609:                                    onClick = { showCreateFolderDialog = true },
+610:                                    label = { Text("+ ফোল্ডার") },
+611:                                    trailingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp)) }
+612:                                )
+613:                            }
+614:                        }
+615:                    }
+616:                },
+617:                floatingActionButton = {
+618:                    FloatingActionButton(
+619:                        onClick = { openEditorForNew() },
+620:                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+621:                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+622:                        shape = RoundedCornerShape(20.dp),
+623:                        modifier = Modifier
+624:                            .testTag("add_note_fab")
+625:                            .navigationBarsPadding()
+626:                            .padding(bottom = 60.dp)
+627:                    ) {
+628:                        Icon(
+629:                            imageVector = Icons.Default.Add,
+630:                            contentDescription = "নতুন নোট যোগ করুন",
+631:                            modifier = Modifier.size(28.dp)
+632:                        )
+633:                    }
+634:                },
+635:                bottomBar = {
+636:                    Column(
+637:                        modifier = Modifier
+638:                            .fillMaxWidth()
+639:                            .navigationBarsPadding()
+640:                    ) {
+641:                        Surface(
+642:                            modifier = Modifier
+643:                                .fillMaxWidth()
+644:                                .height(80.dp),
+645:                            color = (if (isDarkTheme) Color(0xFF1A191E) else Color(0xFFF3EDF7)).copy(alpha = 0.85f),
+646:                            tonalElevation = 8.dp,
+647:                            border = BorderStroke(
+648:                                1.dp,
+649:                                (if (isDarkTheme) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.06f))
+650:                            )
+651:                        ) {
+652:                            Row(
+653:                                modifier = Modifier
+654:                                    .fillMaxSize()
+655:                                    .padding(horizontal = 24.dp),
+656:                                horizontalArrangement = Arrangement.SpaceAround,
+657:                                verticalAlignment = Alignment.CenterVertically
+658:                            ) {
+659:                                BottomNavItem(
+660:                                    selected = selectedTab == 0,
+661:                                    onClick = { selectedTab = 0 },
+662:                                    label = "সকল নোট",
+663:                                    icon = Icons.Default.Menu,
+664:                                    isDarkTheme = isDarkTheme
+665:                                )
+666:
+667:                                BottomNavItem(
+668:                                    selected = selectedTab == 1,
+669:                                    onClick = { selectedTab = 1 },
+670:                                    label = "পিনড নোট",
+671:                                    icon = Icons.Default.PushPin,
+672:                                    isDarkTheme = isDarkTheme
+673:                                )
+674:                            }
+675:                        }
+676:                    }
+677:                }
+678:            ) { paddingValues ->
+679:                Column(
+680:                    modifier = Modifier
+681:                        .fillMaxSize()
+682:                        .padding(paddingValues)
+683:                        .padding(horizontal = 20.dp)
+684:                ) {
+685:                    // Search Bar
+686:                    OutlinedTextField(
+687:                        value = searchQuery,
+688:                        onValueChange = { viewModel.updateSearchQuery(it) },
+689:                        modifier = Modifier
+690:                            .fillMaxWidth()
+691:                            .padding(vertical = 12.dp)
+692:                            .testTag("search_bar_input"),
+693:                        placeholder = { Text("নোট খুঁজুন...") },
+694:                        leadingIcon = {
+695:                            Icon(
+696:                                imageVector = Icons.Default.Search,
+697:                                contentDescription = "খুঁজুন",
+698:                                tint = if (isDarkTheme) Color.LightGray else Color(0xFF49454F)
+699:                            )
+700:                        },
+701:                        trailingIcon = {
+702:                            if (searchQuery.isNotEmpty()) {
+703:                                IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+704:                                    Icon(
+705:                                        imageVector = Icons.Default.Clear,
+706:                                        contentDescription = "পরিষ্কার করুন",
+707:                                        tint = if (isDarkTheme) Color.LightGray else Color(0xFF49454F)
+708:                                    )
+709:                                }
+710:                            }
+711:                        },
+712:                        shape = RoundedCornerShape(24.dp),
+713:                        colors = OutlinedTextFieldDefaults.colors(
+714:                            focusedContainerColor = (if (isDarkTheme) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.6f)),
+715:                            unfocusedContainerColor = (if (isDarkTheme) Color.White.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.4f)),
+716:                            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+717:                            unfocusedBorderColor = (if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.08f))
+718:                        ),
+719:                        singleLine = true
+720:                    )
+721:
+722:                    if (notes.isEmpty()) {
+723:                        Box(
+724:                            modifier = Modifier
+725:                                .fillMaxWidth()
+726:                                .weight(1f)
+727:                                .padding(bottom = 20.dp),
+728:                            contentAlignment = Alignment.Center
+729:                        ) {
+730:                            Card(
+731:                                modifier = Modifier
+732:                                    .fillMaxWidth()
+733:                                    .padding(16.dp),
+734:                                colors = CardDefaults.cardColors(
+735:                                    containerColor = (if (isDarkTheme) Color.White.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.35f))
+736:                                ),
+737:                                shape = RoundedCornerShape(32.dp),
+738:                                border = BorderStroke(
+739:                                    1.dp,
+740:                                    (if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.5f))
+741:                                )
+742:                            ) {
+743:                                Column(
+744:                                    horizontalAlignment = Alignment.CenterHorizontally,
+745:                                    verticalArrangement = Arrangement.Center,
+746:                                    modifier = Modifier.padding(32.dp)
+747:                                ) {
+748:                                    Surface(
+749:                                        modifier = Modifier
+750:                                            .size(80.dp)
+751:                                            .padding(bottom = 16.dp),
+752:                                        shape = CircleShape,
+753:                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+754:                                    ) {
+755:                                        Box(contentAlignment = Alignment.Center) {
+756:                                            Icon(
+757:                                                imageVector = Icons.Outlined.EditNote,
+758:                                                contentDescription = null,
+759:                                                modifier = Modifier.size(44.dp),
+760:                                                tint = MaterialTheme.colorScheme.primary
+761:                                            )
+762:                                        }
+763:                                    }
+764:                                    Text(
+765:                                        text = if (searchQuery.isNotEmpty()) "কোনো মিল পাওয়া যায়নি" else "কোনো নোট নেই!",
+766:                                        style = MaterialTheme.typography.titleMedium,
+767:                                        fontWeight = FontWeight.Bold,
+768:                                        color = if (isDarkTheme) Color.White else Color(0xFF1C1B1F)
+769:                                    )
+770:                                    Spacer(modifier = Modifier.height(8.dp))
+771:                                    Text(
+772:                                        text = if (searchQuery.isNotEmpty()) "অন্য কোনো শব্দ দিয়ে চেষ্টা করুন" else "নতুন নোট লিখতে নিচের + বাটনে চাপ দিন",
+773:                                        style = MaterialTheme.typography.bodyMedium,
+774:                                        color = (if (isDarkTheme) Color.LightGray else Color(0xFF49454F)).copy(alpha = 0.8f),
+775:                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+776:                                    )
+777:                                }
+778:                            }
+779:                        }
+780:                    } else {
+781:                        LazyVerticalGrid(
+782:                            columns = GridCells.Fixed(columns),
+783:                            modifier = Modifier
+784:                                .fillMaxWidth()
+785:                                .weight(1f),
+786:                            contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
+787:                            verticalArrangement = Arrangement.spacedBy(16.dp),
+788:                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+789:                        ) {
+790:                            items(notes, key = { it.id }) { note ->
+791:                                NoteCard(
+792:                                    note = note,
+793:                                    isDarkTheme = isDarkTheme,
+794:                                    folders = allFolders,
+795:                                    onCardClick = { openEditorForExisting(note) },
+796:                                    onDeleteClick = { viewModel.deleteNote(note) },
+797:                                    onPinClick = { viewModel.togglePin(note) },
+798:                                    onToggleChecklistLine = { lineIndex ->
+799:                                        val newContent = toggleLineChecked(note.content, lineIndex)
+800:                                        viewModel.saveNote(
+801:                                            title = note.title,
+802:                                            content = newContent,
+803:                                            colorHex = note.colorHex,
+804:                                            isPinned = note.isPinned,
+805:                                            id = note.id,
+806:                                            folderId = note.folderId,
+807:                                            mediaJson = note.mediaJson,
+808:                                            isList = note.isList
+809:                                        )
+810:                                    }
+811:                                )
+812:                            }
+813:                        }
+814:                    }
+815:                }
+816:            }
+817:        }
+818:
+819:        // --- Create Folder Dialog ---
+820:        if (showCreateFolderDialog) {
+821:            AlertDialog(
+822:                onDismissRequest = { showCreateFolderDialog = false },
+823:                title = { Text("নতুন ফোল্ডার তৈরি করুন") },
+824:                text = {
+825:                    OutlinedTextField(
+826:                        value = newFolderNameInput,
+827:                        onValueChange = { newFolderNameInput = it },
+828:                        placeholder = { Text("ফোল্ডারের নাম...") },
+829:                        singleLine = true,
+830:                        modifier = Modifier.fillMaxWidth()
+831:                    )
+832:                },
+833:                confirmButton = {
+834:                    Button(
+835:                        onClick = {
+836:                            if (newFolderNameInput.isNotBlank()) {
+837:                                viewModel.createFolder(newFolderNameInput)
+838:                                newFolderNameInput = ""
+839:                                showCreateFolderDialog = false
+840:                            }
+841:                        }
+842:                    ) {
+843:                        Text("তৈরি করুন")
+844:                    }
+845:                },
+846:                dismissButton = {
+847:                    TextButton(onClick = { showCreateFolderDialog = false }) {
+848:                        Text("বাতিল")
+849:                    }
+850:                }
+851:            )
+852:        }
+853:
+854:        // --- Note Editor Overlay ---
+855:        AnimatedVisibility(
+856:            visible = isEditorOpen,
+857:            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+858:            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+859:            modifier = Modifier.fillMaxSize()
+860:        ) {
+861:            Surface(
+862:                modifier = Modifier
+863:                    .fillMaxSize()
+864:                    .background(if (isDarkTheme) Color(0xFF0F0E13) else Color(0xFFFAF8FF)),
+865:                color = if (isDarkTheme) Color(0xFF0F0E13) else Color(0xFFFAF8FF)
+866:            ) {
+867:                Box(modifier = Modifier.fillMaxSize()) {
+868:                    // Back blooms
+869:                    Canvas(modifier = Modifier.fillMaxSize()) {
+870:                        if (isDarkTheme) {
+871:                            drawCircle(
+872:                                color = Color(0xFFE91E63).copy(alpha = 0.12f),
+873:                                radius = size.width * 0.45f,
+874:                                center = androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.25f)
+875:                            )
+876:                        } else {
+877:                            drawCircle(
+878:                                color = Color(0xFFEADDFF).copy(alpha = 0.5f),
+879:                                radius = size.width * 0.55f,
+880:                                center = androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height * 0.25f)
+881:                            )
+882:                        }
+883:                    }
+884:
+885:                    Column(
+886:                        modifier = Modifier
+887:                            .fillMaxSize()
+888:                            .statusBarsPadding()
+889:                            .navigationBarsPadding()
+890:                            .padding(16.dp)
+891:                    ) {
+892:                        // Editor Toolbar
+893:                        Row(
+894:                            modifier = Modifier
+895:                                .fillMaxWidth()
+896:                                .padding(bottom = 12.dp),
+897:                            horizontalArrangement = Arrangement.SpaceBetween,
+898:                            verticalAlignment = Alignment.CenterVertically
+899:                        ) {
+900:                            IconButton(
+901:                                onClick = { closeEditor() },
+902:                                modifier = Modifier
+903:                                    .testTag("cancel_note_button")
+904:                                    .clip(CircleShape)
+905:                                    .background(if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f))
+906:                            ) {
+907:                                Icon(
+908:                                    imageVector = Icons.Default.ArrowBack,
+909:                                    contentDescription = "পিছনে যান",
+910:                                    tint = if (isDarkTheme) Color.LightGray else Color(0xFF49454F)
+911:                                )
+912:                            }
+913:
+914:                            Text(
+915:                                text = if (currentEditId == null) "নতুন নোট" else "সম্পাদনা করুন",
+916:                                style = MaterialTheme.typography.titleLarge,
+917:                                fontWeight = FontWeight.Bold,
+918:                                color = if (isDarkTheme) Color.White else Color(0xFF1C1B1F)
+919:                            )
+920:
+921:                            Row(
+922:                                verticalAlignment = Alignment.CenterVertically,
+923:                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+924:                            ) {
+925:                                IconButton(
+926:                                    onClick = { notePinnedInput = !notePinnedInput },
+927:                                    modifier = Modifier
+928:                                        .clip(CircleShape)
+929:                                        .background(if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f))
+930:                                ) {
+931:                                    Icon(
+932:                                        imageVector = if (notePinnedInput) Icons.Default.PushPin else Icons.Outlined.PushPin,
+933:                                        contentDescription = "পিন করুন",
+934:                                        tint = if (notePinnedInput) MaterialTheme.colorScheme.primary else (if (isDarkTheme) Color.LightGray else Color(0xFF49454F))
+935:                                    )
+936:                                }
+937:
+938:                                Button(
+939:                                    onClick = {
+940:                                        viewModel.saveNote(
+941:                                            title = noteTitleInput,
+942:                                            content = noteContentInput,
+943:                                            colorHex = noteColorInput,
+944:                                            isPinned = notePinnedInput,
+945:                                            id = currentEditId,
+946:                                            folderId = noteFolderIdInput,
+947:                                            mediaJson = serializeMediaList(noteAttachmentsList),
+948:                                            isList = noteIsListInput
+949:                                        )
+950:                                        closeEditor()
+951:                                    },
+952:                                    colors = ButtonDefaults.buttonColors(
+953:                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+954:                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+955:                                    ),
+956:                                    shape = RoundedCornerShape(12.dp),
+957:                                    modifier = Modifier.testTag("save_note_button")
+958:                                ) {
+959:                                    Text("সেভ")
+960:                                }
+961:                            }
+962:                        }
+963:
+964:                        // Folder assignment dropdown / select
+965:                        Row(
+966:                            modifier = Modifier
+967:                                .fillMaxWidth()
+968:                                .padding(bottom = 12.dp),
+969:                            verticalAlignment = Alignment.CenterVertically,
+970:                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+971:                        ) {
+972:                            Text(
+973:                                text = "ফোল্ডার:",
+974:                                fontWeight = FontWeight.SemiBold,
+975:                                fontSize = 14.sp,
+976:                                color = if (isDarkTheme) Color.LightGray else Color(0xFF49454F)
+977:                            )
+978:
+979:                            var showFolderSelectMenu by remember { mutableStateOf(false) }
+980:                            val currentFolderObj = allFolders.find { it.id == noteFolderIdInput }
+981:
+982:                            Box {
+983:                                AssistChip(
+984:                                    onClick = { showFolderSelectMenu = true },
+985:                                    label = { Text(currentFolderObj?.name ?: "কোনো ফোল্ডার নেই") },
+986:                                    leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
+987:                                    trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) }
+988:                                )
+989:
+990:                                DropdownMenu(
+991:                                    expanded = showFolderSelectMenu,
+992:                                    onDismissRequest = { showFolderSelectMenu = false }
+993:                                ) {
+994:                                    DropdownMenuItem(
+995:                                        text = { Text("কোনো ফোল্ডার নেই") },
+996:                                        onClick = {
+997:                                            noteFolderIdInput = null
+998:                                            showFolderSelectMenu = false
+999:                                        }
+1000:                                    )
+1001:                                    allFolders.forEach { folder ->
+1002:                                        DropdownMenuItem(
+1003:                                            text = { Text(folder.name) },
+1004:                                            onClick = {
+1005:                                                noteFolderIdInput = folder.id
+1006:                                                showFolderSelectMenu = false
+1007:                                            }
+1008:                                        )
+1009:                                    }
+1010:                                }
+1011:                            }
+1012:                        }
+1013:
+1014:                        // Note Colors & Checklist Toggle
+1015:                        Row(
+1016:                            modifier = Modifier
+1017:                                .fillMaxWidth()
+1018:                                .padding(bottom = 12.dp),
+1019:                            horizontalArrangement = Arrangement.SpaceBetween,
+1020:                            verticalAlignment = Alignment.CenterVertically
+1021:                        ) {
+1022:                            Row(
+1023:                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+1024:                            ) {
+1025:                                NoteColors.forEach { (hex, rawColor) ->
+1026:                                    val isSelected = noteColorInput == hex
+1027:                                    Box(
+1028:                                        modifier = Modifier
+1029:                                            .size(28.dp)
+1030:                                            .clip(CircleShape)
+1031:                                            .background(rawColor)
+1032:                                            .border(
+1033:                                                width = if (isSelected) 2.5.dp else 1.dp,
+1034:                                                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f),
+1035:                                                shape = CircleShape
+1036:                                            )
+1037:                                            .clickable { noteColorInput = hex }
+1038:                                    )
+1039:                                }
+1040:                            }
+1041:
+1042:                            // Interactive Checklist Toggle
+1043:                            AssistChip(
+1044:                                onClick = {
+1045:                                    noteIsListInput = !noteIsListInput
+1046:                                    if (noteIsListInput) {
+1047:                                        noteContentInput = convertTextToChecklist(noteContentInput)
+1048:                                    }
+1049:                                },
+1050:                                label = { Text(if (noteIsListInput) "চেকলিস্ট সক্রিয়" else "চেকলিস্ট অন করুন") },
+1051:                                leadingIcon = {
+1052:                                    Icon(
+1053:                                        imageVector = if (noteIsListInput) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+1054:                                        contentDescription = null,
+1055:                                        modifier = Modifier.size(16.dp)
+1056:                                    )
+1057:                                },
+1058:                                colors = AssistChipDefaults.assistChipColors(
+1059:                                    leadingIconContentColor = if (noteIsListInput) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+1060:                                )
+1061:                            )
+1062:                        }
+1063:
+1064:                        // --- Rich Text Format Toolbar ---
+1065:                        Surface(
+1066:                            modifier = Modifier
+1067:                                .fillMaxWidth()
+1068:                                .padding(bottom = 8.dp),
+1069:                            shape = RoundedCornerShape(12.dp),
+1070:                            color = (if (isDarkTheme) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.03f)),
+1071:                            border = BorderStroke(1.dp, (if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)))
+1072:                        ) {
+1073:                            Row(
+1074:                                modifier = Modifier
+1075:                                    .fillMaxWidth()
+1076:                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+1077:                                horizontalArrangement = Arrangement.SpaceBetween,
+1078:                                verticalAlignment = Alignment.CenterVertically
+1079:                            ) {
+1080:                                Row(
+1081:                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+1082:                                    verticalAlignment = Alignment.CenterVertically
+1083:                                ) {
+1084:                                    IconButton(onClick = { noteContentInput += "**বোল্ড**" }) {
+1085:                                        Icon(Icons.Default.FormatBold, contentDescription = "বোল্ড")
+1086:                                    }
+1087:                                    IconButton(onClick = { noteContentInput += "*ইটালিক*" }) {
+1088:                                        Icon(Icons.Default.FormatItalic, contentDescription = "ইটালিক")
+1089:                                    }
+1090:                                    IconButton(onClick = { noteContentInput += "<u>আন্ডারলাইন</u>" }) {
+1091:                                        Icon(Icons.Default.FormatUnderlined, contentDescription = "আন্ডারলাইন")
+1092:                                    }
+1093:                                    IconButton(onClick = { noteContentInput += "\n• " }) {
+1094:                                        Icon(Icons.Default.FormatListBulleted, contentDescription = "বুলেট পয়েন্ট")
+1095:                                    }
+1096:                                }
+1097:
+1098:                                // AI Auto-Format List Button
+1099:                                Button(
+1100:                                    onClick = {
+1101:                                        viewModel.cleanListWithAI(noteContentInput) { result ->
+1102:                                            noteContentInput = result
+1103:                                            noteIsListInput = true
+1104:                                        }
+1105:                                    },
+1106:                                    colors = ButtonDefaults.buttonColors(
+1107:                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+1108:                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+1109:                                    ),
+1110:                                    shape = RoundedCornerShape(10.dp),
+1111:                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+1112:                                ) {
+1113:                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+1114:                                    Spacer(modifier = Modifier.width(4.dp))
+1115:                                    Text("AI তালিকা গোছান", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+1116:                                }
+1117:                            }
+1118:                        }
+1119:
+1120:                        // Editable Note Preview Card
+1121:                        Card(
+1122:                            modifier = Modifier
+1123:                                .fillMaxWidth()
+1124:                                .weight(1f),
+1125:                            colors = CardDefaults.cardColors(
+1126:                                containerColor = getNoteColor(noteColorInput, isDarkTheme)
+1127:                            ),
+1128:                            shape = RoundedCornerShape(24.dp),
+1129:                            border = BorderStroke(
+1130:                                1.dp,
+1131:                                if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.6f)
+1132:                            )
+1133:                        ) {
+1134:                            Column(
+1135:                                modifier = Modifier
+1136:                                    .fillMaxSize()
+1137:                                    .padding(16.dp)
+1138:                                    .verticalScroll(rememberScrollState())
+1139:                            ) {
+1140:                                // Title Input
+1141:                                TextField(
+1142:                                    value = noteTitleInput,
+1143:                                    onValueChange = { noteTitleInput = it },
+1144:                                    placeholder = {
+1145:                                        Text(
+1146:                                            "শিরোনাম...",
+1147:                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+1148:                                            color = (if (isDarkTheme) Color.LightGray else Color.Gray).copy(alpha = 0.7f)
+1149:                                        )
+1150:                                    },
+1151:                                    textStyle = MaterialTheme.typography.titleMedium.copy(
+1152:                                        fontWeight = FontWeight.Bold,
+1153:                                        color = if (isDarkTheme) Color.White else Color.Black
+1154:                                    ),
+1155:                                    colors = TextFieldDefaults.colors(
+1156:                                        focusedContainerColor = Color.Transparent,
+1157:                                        unfocusedContainerColor = Color.Transparent,
+1158:                                        focusedIndicatorColor = Color.Transparent,
+1159:                                        unfocusedIndicatorColor = Color.Transparent,
+1160:                                        cursorColor = MaterialTheme.colorScheme.primary
+1161:                                    ),
+1162:                                    modifier = Modifier.fillMaxWidth(),
+1163:                                    singleLine = true
+1164:                                )
+1165:
+1166:                                HorizontalDivider(
+1167:                                    color = (if (isDarkTheme) Color.White else Color.Black).copy(alpha = 0.1f),
+1168:                                    modifier = Modifier.padding(vertical = 8.dp)
+1169:                                )
+1170:
+1171:                                // Text Content Area
+1172:                                TextField(
+1173:                                    value = noteContentInput,
+1174:                                    onValueChange = { noteContentInput = it },
+1175:                                    placeholder = {
+1176:                                        Text(
+1177:                                            "এখানে আপনার নোট লিখুন...",
+1178:                                            style = MaterialTheme.typography.bodyMedium,
+1179:                                            color = (if (isDarkTheme) Color.LightGray else Color.Gray).copy(alpha = 0.7f)
+1180:                                        )
+1181:                                    },
+1182:                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+1183:                                        color = if (isDarkTheme) Color.White else Color.Black
+1184:                                    ),
+1185:                                    colors = TextFieldDefaults.colors(
+1186:                                        focusedContainerColor = Color.Transparent,
+1187:                                        unfocusedContainerColor = Color.Transparent,
+1188:                                        focusedIndicatorColor = Color.Transparent,
+1189:                                        unfocusedIndicatorColor = Color.Transparent,
+1190:                                        cursorColor = MaterialTheme.colorScheme.primary
+1191:                                    ),
+1192:                                    modifier = Modifier
+1193:                                        .fillMaxWidth()
+1194:                                        .heightIn(min = 120.dp)
+1195:                                )
+1196:
+1197:                                // --- Attachments Previews Inside Editor ---
+1198:                                if (noteAttachmentsList.isNotEmpty()) {
+1199:                                    Text(
+1200:                                        text = "যুক্ত ফাইলসমূহ:",
+1201:                                        fontWeight = FontWeight.Bold,
+1202:                                        fontSize = 12.sp,
+1203:                                        color = if (isDarkTheme) Color.LightGray else Color.DarkGray,
+1204:                                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+1205:                                    )
+1206:
+1207:                                    Column(
+1208:                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+1209:                                        modifier = Modifier.fillMaxWidth()
+1210:                                    ) {
+1211:                                        noteAttachmentsList.forEach { attachment ->
+1212:                                            Card(
+1213:                                                modifier = Modifier.fillMaxWidth(),
+1214:                                                colors = CardDefaults.cardColors(
+1215:                                                    containerColor = (if (isDarkTheme) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.5f))
+1216:                                                ),
+1217:                                                shape = RoundedCornerShape(12.dp),
+1218:                                                border = BorderStroke(1.dp, Color.Gray.copy(alpha = 0.2f))
+1219:                                            ) {
+1220:                                                Row(
+1221:                                                    modifier = Modifier
+1222:                                                        .fillMaxWidth()
+1223:                                                        .padding(8.dp),
+1224:                                                    verticalAlignment = Alignment.CenterVertically,
+1225:                                                    horizontalArrangement = Arrangement.SpaceBetween
+1226:                                                ) {
+1227:                                                    Row(
+1228:                                                        verticalAlignment = Alignment.CenterVertically,
+1229:                                                        modifier = Modifier.weight(1f)
+1230:                                                    ) {
+1231:                                                        when (attachment.type) {
+1232:                                                            "image" -> {
+1233:                                                                Box(modifier = Modifier.size(50.dp)) {
+1234:                                                                    AsyncImage(
+1235:                                                                        model = attachment.uriOrPath,
+1236:                                                                        contentDescription = null,
+1237:                                                                        contentScale = ContentScale.Crop,
+1238:                                                                        modifier = Modifier
+1239:                                                                            .fillMaxSize()
+1240:                                                                            .clip(RoundedCornerShape(8.dp))
+1241:                                                                            .clickable {
+1242:                                                                                Toast
+1243:                                                                                    .makeText(context, "ছবি খোলা হচ্ছে...", Toast.LENGTH_SHORT)
+1244:                                                                                    .show()
+1245:                                                                            }
+1246:                                                                    )
+1247:                                                                }
+1248:                                                                Spacer(modifier = Modifier.width(8.dp))
+1249:                                                                Column {
+1250:                                                                    Text("ছবি ফাইল", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+1251:                                                                    // Image vision shortcut action buttons
+1252:                                                                    Row(
+1253:                                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+1254:                                                                        modifier = Modifier.padding(top = 4.dp)
+1255:                                                                    ) {
+1256:                                                                        Text(
+1257:                                                                            text = "AI বিশ্লেষণ:",
+1258:                                                                            fontSize = 10.sp,
+1259:                                                                            fontWeight = FontWeight.Bold,
+1260:                                                                            color = MaterialTheme.colorScheme.primary
+1261:                                                                        )
+1262:                                                                        Text(
+1263:                                                                            text = "তথ্য নিন",
+1264:                                                                            fontSize = 10.sp,
+1265:                                                                            fontWeight = FontWeight.Bold,
+1266:                                                                            color = Color.Blue,
+1267:                                                                            modifier = Modifier
+1268:                                                                                .clickable {
+1269:                                                                                    val bitmap = BitmapFactory.decodeFile(attachment.uriOrPath)
+1270:                                                                                    if (bitmap != null) {
+1271:                                                                                        viewModel.analyzeImageWithAI(bitmap, "extract") { res ->
+1272:                                                                                            noteContentInput += "\n\n--- AI রসিদ/মেনু তথ্য ---\n$res"
+1273:                                                                                        }
+1274:                                                                                    }
+1275:                                                                                }
+1276:                                                                                .padding(horizontal = 4.dp)
+1277:                                                                        )
+1278:                                                                        Text(
+1279:                                                                            text = "অনুবাদ",
+1280:                                                                            fontSize = 10.sp,
+1281:                                                                            fontWeight = FontWeight.Bold,
+1282:                                                                            color = Color.Blue,
+1283:                                                                            modifier = Modifier
+1284:                                                                                .clickable {
+1285:                                                                                    val bitmap = BitmapFactory.decodeFile(attachment.uriOrPath)
+1286:                                                                                    if (bitmap != null) {
+1287:                                                                                        viewModel.analyzeImageWithAI(bitmap, "translate") { res ->
+1288:                                                                                            noteContentInput += "\n\n--- AI ছবি অনুবাদ ---\n$res"
+1289:                                                                                        }
+1290:                                                                                    }
+1291:                                                                                }
+1292:                                                                                .padding(horizontal = 4.dp)
+1293:                                                                        )
+1294:                                                                        Text(
+1295:                                                                            text = "সংক্ষিপ্তসার",
+1296:                                                                            fontSize = 10.sp,
+1297:                                                                            fontWeight = FontWeight.Bold,
+1298:                                                                            color = Color.Blue,
+1299:                                                                            modifier = Modifier
+1300:                                                                                .clickable {
+1301:                                                                                    val bitmap = BitmapFactory.decodeFile(attachment.uriOrPath)
+1302:                                                                                    if (bitmap != null) {
+1303:                                                                                        viewModel.analyzeImageWithAI(bitmap, "summary") { res ->
+1304:                                                                                            noteContentInput += "\n\n--- AI ছবি সংক্ষিপ্তসার ---\n$res"
+1305:                                                                                        }
+1306:                                                                                    }
+1307:                                                                                }
+1308:                                                                                .padding(horizontal = 4.dp)
+1309:                                                                        )
+1310:                                                                    }
+1311:                                                                }
+1312:                                                            }
+1313:                                                            "audio" -> {
+1314:                                                                val isPlaying = playingAttachmentId == attachment.id
+1315:                                                                IconButton(
+1316:                                                                    onClick = {
+1317:                                                                        if (isPlaying) {
+1318:                                                                            stopAudioAttachment()
+1319:                                                                        } else {
+1320:                                                                            playAudioAttachment(attachment)
+1321:                                                                        }
+1322:                                                                    }
+1323:                                                                ) {
+1324:                                                                    Icon(
+1325:                                                                        imageVector = if (isPlaying) Icons.Default.StopCircle else Icons.Default.PlayCircle,
+1326:                                                                        contentDescription = null,
+1327:                                                                        tint = MaterialTheme.colorScheme.primary,
+1328:                                                                        modifier = Modifier.size(36.dp)
+1329:                                                                    )
+1330:                                                                }
+1331:                                                                Spacer(modifier = Modifier.width(8.dp))
+1332:                                                                Column {
+1333:                                                                    Text("ভয়েস রেকর্ড", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+1334:                                                                    // Audio transcription option
+1335:                                                                    Text(
+1336:                                                                        text = "🎙️ AI ট্রান্সক্রাইব করুন",
+1337:                                                                        fontSize = 10.sp,
+1338:                                                                        fontWeight = FontWeight.Bold,
+1339:                                                                        color = Color(0xFF00796B),
+1340:                                                                        modifier = Modifier
+1341:                                                                            .clickable {
+1342:                                                                                try {
+1343:                                                                                    val fileBytes = File(attachment.uriOrPath).readBytes()
+1344:                                                                                    viewModel.transcribeAudioWithAI(fileBytes, "audio/3gpp") { trans ->
+1345:                                                                                        noteContentInput += "\n\n--- অডিও ট্রান্সক্রিপশন ---\n$trans"
+1346:                                                                                    }
+1347:                                                                                } catch (e: Exception) {
+1348:                                                                                    Toast.makeText(context, "ফাইল পড়তে সমস্যা হয়েছে", Toast.LENGTH_SHORT).show()
+1349:                                                                                }
+1350:                                                                            }
+1351:                                                                            .padding(top = 4.dp)
+1352:                                                                    )
+1353:                                                                }
+1354:                                                            }
+1355:                                                            "video" -> {
+1356:                                                                Icon(
+1357:                                                                    imageVector = Icons.Default.VideoFile,
+1358:                                                                    contentDescription = null,
+1359:                                                                    tint = MaterialTheme.colorScheme.secondary,
+1360:                                                                    modifier = Modifier.size(36.dp)
+1361:                                                                )
+1362:                                                                Spacer(modifier = Modifier.width(8.dp))
+1363:                                                                Column {
+1364:                                                                    Text("ভিডিও ক্লিপ", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+1365:                                                                    Text(
+1366:                                                                        text = "ভিডিও প্লে করুন",
+1367:                                                                        fontSize = 10.sp,
+1368:                                                                        color = Color.Blue,
+1369:                                                                        modifier = Modifier.clickable {
+1370:                                                                            try {
+1371:                                                                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+1372:                                                                                    setDataAndType(Uri.parse(attachment.uriOrPath), "video/*")
+1373:                                                                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+1374:                                                                                }
+1375:                                                                                context.startActivity(intent)
+1376:                                                                            } catch (e: Exception) {
+1377:                                                                                Toast.makeText(context, "ভিডিও প্লে করার মতো অ্যাপ পাওয়া যায়নি", Toast.LENGTH_SHORT).show()
+1378:                                                                            }
+1379:                                                                        }
+1380:                                                                    )
+1381:                                                                }
+1382:                                                            }
+1383:                                                        }
+1384:                                                    }
+1385:
+1386:                                                    IconButton(
+1387:                                                        onClick = {
+1388:                                                            noteAttachmentsList = noteAttachmentsList.filter { it.id != attachment.id }
+1389:                                                        }
+1390:                                                    ) {
+1391:                                                        Icon(Icons.Default.Close, contentDescription = "মুছে ফেলুন", modifier = Modifier.size(18.dp))
+1392:                                                    }
+1393:                                                }
+1394:                                            }
+1395:                                        }
+1396:                                    }
+1397:                                }
+1398:
+1399:                                Spacer(modifier = Modifier.height(24.dp))
+1400:                                Text(
+1401:                                    text = "${noteContentInput.length} অক্ষর",
+1402:                                    style = MaterialTheme.typography.bodySmall,
+1403:                                    fontWeight = FontWeight.SemiBold,
+1404:                                    color = (if (isDarkTheme) Color.LightGray else Color.DarkGray).copy(alpha = 0.5f),
+1405:                                    modifier = Modifier.align(Alignment.End)
+1406:                                )
+1407:                            }
+1408:                        }
+1409:
+1410:                        // --- Media Action Controls (Camera, Audio Recorder, Picker) ---
+1411:                        Column(
+1412:                            modifier = Modifier
+1413:                                .fillMaxWidth()
+1414:                                .padding(top = 12.dp)
+1415:                        ) {
+1416:                            if (isRecordingAudio) {
+1417:                                // Live voice recording animation and duration card
+1418:                                Card(
+1419:                                    modifier = Modifier
+1420:                                        .fillMaxWidth()
+1421:                                        .padding(bottom = 8.dp),
+1422:                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+1423:                                ) {
+1424:                                    Row(
+1425:                                        modifier = Modifier
+1426:                                            .fillMaxWidth()
+1427:                                            .padding(12.dp),
+1428:                                        horizontalArrangement = Arrangement.SpaceBetween,
+1429:                                        verticalAlignment = Alignment.CenterVertically
+1430:                                    ) {
+1431:                                        Row(verticalAlignment = Alignment.CenterVertically) {
+1432:                                            Box(
+1433:                                                modifier = Modifier
+1434:                                                    .size(12.dp)
+1435:                                                    .clip(CircleShape)
+1436:                                                    .background(Color.Red)
+1437:                                            )
+1438:                                            Spacer(modifier = Modifier.width(8.dp))
+1439:                                            Text(
+1440:                                                text = "ভয়েস রেকর্ড হচ্ছে... (${audioTimerSeconds}s)",
+1441:                                                color = MaterialTheme.colorScheme.onErrorContainer,
+1442:                                                fontWeight = FontWeight.Bold,
+1443:                                                fontSize = 13.sp
+1444:                                            )
+1445:                                        }
+1446:
+1447:                                        Button(
+1448:                                            onClick = { stopAudioRecording() },
+1449:                                            colors = ButtonDefaults.buttonColors(containerColor = Color.Red, contentColor = Color.White),
+1450:                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+1451:                                        ) {
+1452:                                            Text("বন্ধ করুন", fontSize = 12.sp)
+1453:                                        }
+1454:                                    }
+1455:                                }
+1456:                            }
+1457:
+1458:                            // Horizontal attach options row
+1459:                            Row(
+1460:                                modifier = Modifier.fillMaxWidth(),
+1461:                                horizontalArrangement = Arrangement.SpaceEvenly,
+1462:                                verticalAlignment = Alignment.CenterVertically
+1463:                            ) {
+1464:                                IconButton(
+1465:                                    onClick = { takePictureLauncher.launch() },
+1466:                                    modifier = Modifier
+1467:                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape)
+1468:                                        .size(44.dp)
+1469:                                ) {
+1470:                                    Icon(Icons.Default.PhotoCamera, contentDescription = "ক্যামেরা", tint = MaterialTheme.colorScheme.primary)
+1471:                                }
+1472:
+1473:                                IconButton(
+1474:                                    onClick = { pickImageLauncher.launch("image/*") },
+1475:                                    modifier = Modifier
+1476:                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape)
+1477:                                        .size(44.dp)
+1478:                                ) {
+1479:                                    Icon(Icons.Default.Photo, contentDescription = "গ্যালারি", tint = MaterialTheme.colorScheme.primary)
+1480:                                }
+1481:
+1482:                                IconButton(
+1483:                                    onClick = { startAudioRecording() },
+1484:                                    modifier = Modifier
+1485:                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape)
+1486:                                        .size(44.dp)
+1487:                                ) {
+1488:                                    Icon(Icons.Default.Mic, contentDescription = "ভয়েস রেকর্ড", tint = MaterialTheme.colorScheme.primary)
+1489:                                }
+1490:
+1491:                                IconButton(
+1492:                                    onClick = { pickVideoLauncher.launch("video/*") },
+1493:                                    modifier = Modifier
+1494:                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f), CircleShape)
+1495:                                        .size(44.dp)
+1496:                                ) {
+1497:                                    Icon(Icons.Default.VideoCall, contentDescription = "ভিডিও", tint = MaterialTheme.colorScheme.primary)
+1498:                                }
+1499:                            }
+1500:                        }
+1501:                    }
+1502:                }
+1503:            }
+1504:        }
+1505:
+1506:        // --- Global AI Loading Overlay ---
+1507:        if (aiLoading) {
+1508:            Box(
+1509:                modifier = Modifier
+1510:                    .fillMaxSize()
+1511:                    .background(Color.Black.copy(alpha = 0.5f))
+1512:                    .clickable(enabled = false) {},
+1513:                contentAlignment = Alignment.Center
+1514:            ) {
+1515:                Card(
+1516:                    shape = RoundedCornerShape(16.dp),
+1517:                    colors = CardDefaults.cardColors(
+1518:                        containerColor = if (isDarkTheme) Color(0xFF1E1E24) else Color.White
+1519:                    ),
+1520:                    modifier = Modifier.padding(32.dp)
+1521:                ) {
+1522:                    Column(
+1523:                        modifier = Modifier.padding(24.dp),
+1524:                        horizontalAlignment = Alignment.CenterHorizontally,
+1525:                        verticalArrangement = Arrangement.Center
+1526:                    ) {
+1527:                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+1528:                        Spacer(modifier = Modifier.height(16.dp))
+1529:                        Text(
+1530:                            text = aiStatus,
+1531:                            fontWeight = FontWeight.Bold,
+1532:                            fontSize = 15.sp,
+1533:                            color = if (isDarkTheme) Color.White else Color.Black
+1534:                        )
+1535:                    }
+1536:                }
+1537:            }
+1538:        }
+1539:    }
+1540:}
+1541:
+1542:// Bottom tab navigation item
+1543:@Composable
+1544:fun BottomNavItem(
+1545:    selected: Boolean,
+1546:    onClick: () -> Unit,
+1547:    label: String,
+1548:    icon: androidx.compose.ui.graphics.vector.ImageVector,
+1549:    isDarkTheme: Boolean
+1550:) {
+1551:    Column(
+1552:        modifier = Modifier
+1553:            .clip(RoundedCornerShape(16.dp))
+1554:            .clickable { onClick() }
+1555:            .padding(vertical = 8.dp, horizontal = 16.dp),
+1556:        horizontalAlignment = Alignment.CenterHorizontally,
+1557:        verticalArrangement = Arrangement.Center
+1558:    ) {
+1559:        Box(
+1560:            modifier = Modifier
+1561:                .width(64.dp)
+1562:                .height(32.dp)
+1563:                .clip(RoundedCornerShape(16.dp))
+1564:                .background(
+1565:                    if (selected) {
+1566:                        if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFEADDFF)
+1567:                    } else {
+1568:                        Color.Transparent
+1569:                    }
+1570:                ),
+1571:            contentAlignment = Alignment.Center
+1572:        ) {
+1573:            Icon(
+1574:                imageVector = icon,
+1575:                contentDescription = label,
+1576:                tint = if (selected) {
+1577:                    if (isDarkTheme) Color.White else Color(0xFF21005D)
+1578:                } else {
+1579:                    if (isDarkTheme) Color.LightGray.copy(alpha = 0.6f) else Color(0xFF49454F)
+1580:                }
+1581:            )
+1582:        }
+1583:        Spacer(modifier = Modifier.height(4.dp))
+1584:        Text(
+1585:            text = label,
+1586:            fontSize = 12.sp,
+1587:            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+1588:            color = if (selected) {
+1589:                if (isDarkTheme) Color.White else Color(0xFF1D192B)
+1590:            } else {
+1591:                if (isDarkTheme) Color.LightGray.copy(alpha = 0.6f) else Color(0xFF49454F)
+1592:            }
+1593:        )
+1594:    }
+1595:}
+1596:
+1597:@Composable
+1598:fun NoteCard(
+1599:    note: Note,
+1600:    isDarkTheme: Boolean,
+1601:    folders: List<Folder>,
+1602:    onCardClick: () -> Unit,
+1603:    onDeleteClick: () -> Unit,
+1604:    onPinClick: () -> Unit,
+1605:    onToggleChecklistLine: (Int) -> Unit,
+1606:    modifier: Modifier = Modifier
+1607:) {
+1608:    val folderObj = remember(folders, note.folderId) { folders.find { it.id == note.folderId } }
+1609:    val mediaList = remember(note.mediaJson) { parseMediaJson(note.mediaJson) }
+1610:
+1611:    Card(
+1612:        modifier = modifier
+1613:            .fillMaxWidth()
+1614:            .testTag("note_item_card_${note.id}")
+1615:            .clickable { onCardClick() },
+1616:        colors = CardDefaults.cardColors(
+1617:            containerColor = getNoteColor(note.colorHex, isDarkTheme)
+1618:        ),
+1619:        border = BorderStroke(
+1620:            width = 1.dp,
+1621:            color = if (isDarkTheme) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.65f)
+1622:        ),
+1623:        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+1624:        shape = RoundedCornerShape(24.dp)
+1625:    ) {
+1626:        Column(
+1627:            modifier = Modifier
+1628:                .fillMaxWidth()
+1629:                .padding(16.dp)
+1630:        ) {
+1631:            Row(
+1632:                modifier = Modifier.fillMaxWidth(),
+1633:                horizontalArrangement = Arrangement.SpaceBetween,
+1634:                verticalAlignment = Alignment.CenterVertically
+1635:            ) {
+1636:                Column(modifier = Modifier.weight(1f)) {
+1637:                    Text(
+1638:                        text = if (note.title.isNotBlank()) note.title else "শিরোনামহীন",
+1639:                        fontWeight = FontWeight.Bold,
+1640:                        style = MaterialTheme.typography.titleMedium,
+1641:                        maxLines = 1,
+1642:                        overflow = TextOverflow.Ellipsis,
+1643:                        color = if (isDarkTheme) Color.White else Color(0xFF1C1B1F)
+1644:                    )
+1645:
+1646:                    if (folderObj != null) {
+1647:                        Row(
+1648:                            verticalAlignment = Alignment.CenterVertically,
+1649:                            modifier = Modifier.padding(top = 2.dp)
+1650:                        ) {
+1651:                            Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(11.dp), tint = Color.Gray)
+1652:                            Spacer(modifier = Modifier.width(4.dp))
+1653:                            Text(folderObj.name, fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.SemiBold)
+1654:                        }
+1655:                    }
+1656:                }
+1657:
+1658:                Row {
+1659:                    IconButton(
+1660:                        onClick = onPinClick,
+1661:                        modifier = Modifier
+1662:                            .size(32.dp)
+1663:                            .testTag("pin_note_button_${note.id}")
+1664:                    ) {
+1665:                        Icon(
+1666:                            imageVector = if (note.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+1667:                            contentDescription = if (note.isPinned) "পিন সরান" else "পিন করুন",
+1668:                            tint = if (note.isPinned) {
+1669:                                MaterialTheme.colorScheme.primary
+1670:                            } else {
+1671:                                (if (isDarkTheme) Color.LightGray else Color(0xFF49454F)).copy(alpha = 0.5f)
+1672:                            },
+1673:                            modifier = Modifier.size(18.dp)
+1674:                        )
+1675:                    }
+1676:
+1677:                    Spacer(modifier = Modifier.width(4.dp))
+1678:
+1679:                    IconButton(
+1680:                        onClick = onDeleteClick,
+1681:                        modifier = Modifier
+1682:                            .size(32.dp)
+1683:                            .testTag("delete_note_button_${note.id}")
+1684:                    ) {
+1685:                        Icon(
+1686:                            imageVector = Icons.Default.Delete,
+1687:                            contentDescription = "মুছে ফেলুন",
+1688:                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+1689:                            modifier = Modifier.size(18.dp)
+1690:                        )
+1691:                    }
+1692:                }
+1693:            }
+1694:
+1695:            Spacer(modifier = Modifier.height(8.dp))
+1696:
+1697:            // Body Display - support checklist layout or regular rich markdown formatted text
+1698:            if (note.isList) {
+1699:                Column(
+1700:                    verticalArrangement = Arrangement.spacedBy(4.dp),
+1701:                    modifier = Modifier.fillMaxWidth()
+1702:                ) {
+1703:                    val lines = note.content.lines()
+1704:                    lines.take(5).forEachIndexed { index, line ->
+1705:                        val trimmed = line.trim()
+1706:                        val isChecked = trimmed.startsWith("• [x] ") || trimmed.startsWith("[x] ")
+1707:                        val displayText = when {
+1708:                            trimmed.startsWith("• [ ] ") -> trimmed.substring(6)
+1709:                            trimmed.startsWith("• [x] ") -> trimmed.substring(6)
+1710:                            trimmed.startsWith("[ ] ") -> trimmed.substring(4)
+1711:                            trimmed.startsWith("[x] ") -> trimmed.substring(4)
+1712:                            trimmed.startsWith("• ") -> trimmed.substring(2)
+1713:                            else -> trimmed
+1714:                        }
+1715:
+1716:                        if (trimmed.isNotBlank()) {
+1717:                            Row(
+1718:                                verticalAlignment = Alignment.CenterVertically,
+1719:                                modifier = Modifier
+1720:                                    .fillMaxWidth()
+1721:                                    .clickable { onToggleChecklistLine(index) }
+1722:                            ) {
+1723:                                Icon(
+1724:                                    imageVector = if (isChecked) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+1725:                                    contentDescription = null,
+1726:                                    tint = if (isChecked) MaterialTheme.colorScheme.primary else Color.Gray,
+1727:                                    modifier = Modifier.size(18.dp)
+1728:                                )
+1729:                                Spacer(modifier = Modifier.width(8.dp))
+1730:                                Text(
+1731:                                    text = parseMarkdown(displayText),
+1732:                                    style = MaterialTheme.typography.bodyMedium.copy(
+1733:                                        textDecoration = if (isChecked) TextDecoration.LineThrough else TextDecoration.None,
+1734:                                        fontStyle = if (isChecked) FontStyle.Italic else FontStyle.Normal
+1735:                                    ),
+1736:                                    color = (if (isDarkTheme) Color.LightGray else Color(0xFF49454F)).copy(alpha = if (isChecked) 0.5f else 0.9f),
+1737:                                    maxLines = 1,
+1738:                                    overflow = TextOverflow.Ellipsis
+1739:                                )
+1740:                            }
+1741:                        }
+1742:                    }
+1743:                    if (lines.size > 5) {
+1744:                        Text(
+1745:                            text = "... আরও ${lines.size - 5}টি কাজ",
+1746:                            fontSize = 11.sp,
+1747:                            fontWeight = FontWeight.SemiBold,
+1748:                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+1749:                            modifier = Modifier.padding(start = 26.dp, top = 2.dp)
+1750:                        )
+1751:                    }
+1752:                }
+1753:            } else {
+1754:                Text(
+1755:                    text = parseMarkdown(if (note.content.isNotBlank()) note.content else "কোনো তথ্য লেখা হয়নি।"),
+1756:                    style = MaterialTheme.typography.bodyMedium,
+1757:                    maxLines = 4,
+1758:                    overflow = TextOverflow.Ellipsis,
+1759:                    color = (if (isDarkTheme) Color.LightGray else Color(0xFF49454F)).copy(alpha = 0.9f)
+1760:                )
+1761:            }
+1762:
+1763:            // Attached Media Thumbnails list inside note card on home screen
+1764:            if (mediaList.isNotEmpty()) {
+1765:                Spacer(modifier = Modifier.height(12.dp))
+1766:                Row(
+1767:                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+1768:                    modifier = Modifier.fillMaxWidth()
+1769:                ) {
+1770:                    mediaList.take(4).forEach { media ->
+1771:                        Box(
+1772:                            modifier = Modifier
+1773:                                .size(36.dp)
+1774:                                .clip(RoundedCornerShape(8.dp))
+1775:                                .background(Color.Black.copy(alpha = 0.1f)),
+1776:                            contentAlignment = Alignment.Center
+1777:                        ) {
+1778:                            when (media.type) {
+1779:                                "image" -> {
+1780:                                    AsyncImage(
+1781:                                        model = media.uriOrPath,
+1782:                                        contentDescription = null,
+1783:                                        contentScale = ContentScale.Crop,
+1784:                                        modifier = Modifier.fillMaxSize()
+1785:                                    )
+1786:                                }
+1787:                                "audio" -> {
+1788:                                    Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+1789:                                }
+1790:                                "video" -> {
+1791:                                    Icon(Icons.Default.VideoCall, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
+1792:                                }
+1793:                            }
+1794:                        }
+1795:                    }
+1796:                    if (mediaList.size > 4) {
+1797:                        Box(
+1798:                            modifier = Modifier
+1799:                                .size(36.dp)
+1800:                                .clip(RoundedCornerShape(8.dp))
+1801:                                .background(MaterialTheme.colorScheme.secondaryContainer),
+1802:                            contentAlignment = Alignment.Center
+1803:                        ) {
+1804:                            Text("+${mediaList.size - 4}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+1805:                        }
+1806:                    }
+1807:                }
+1808:            }
+1809:
+1810:            Spacer(modifier = Modifier.height(12.dp))
+1811:
+1812:            Row(
+1813:                modifier = Modifier.fillMaxWidth(),
+1814:                horizontalArrangement = Arrangement.SpaceBetween,
+1815:                verticalAlignment = Alignment.CenterVertically
+1816:            ) {
+1817:                Text(
+1818:                    text = formatNoteDate(note.createdAt),
+1819:                    fontSize = 10.sp,
+1820:                    fontWeight = FontWeight.SemiBold,
+1821:                    color = (if (isDarkTheme) Color.LightGray else Color(0xFF79747E)).copy(alpha = 0.7f)
+1822:                )
+1823:
+1824:                if (note.isPinned) {
+1825:                    Box(
+1826:                        modifier = Modifier
+1827:                            .background(
+1828:                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+1829:                                shape = RoundedCornerShape(6.dp)
+1830:                            )
+1831:                            .padding(horizontal = 8.dp, vertical = 3.dp)
+1832:                    ) {
+1833:                        Text(
+1834:                            text = "পিনড",
+1835:                            style = MaterialTheme.typography.labelSmall,
+1836:                            fontWeight = FontWeight.Bold,
+1837:                            color = MaterialTheme.colorScheme.onPrimaryContainer
+1838:                        )
+1839:                    }
+1840:                }
+1841:            }
+1842:        }
+1843:    }
+1844:}
